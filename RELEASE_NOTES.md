@@ -1,0 +1,221 @@
+# Mercusys MR47BE V2 — Release Notes
+
+**Device:** Mercusys MR47BE V2 (BE9300) — Qualcomm IPQ5332, dual-band + 6 GHz Wi-Fi 7 (QCN6274), 2.5 GbE ×4
+**Target:** `qualcommbe/ipq53xx` — device profile `mercusys_mr47be-v2`
+
+---
+
+## 1. About this release
+
+This release is a complete, from-scratch port of the Mercusys MR47BE V2 to modern
+OpenWrt-family firmware, including the Qualcomm PPE (IPQ5332) networking stack,
+the QCA8084 (Manhattan) Ethernet switch, the QCN6274 Wi-Fi 7 radios and the
+device tree for the retail board.
+
+Two independent build columns are maintained for this device:
+
+| | **OpenWrt column** | **ImmortalWRT column** |
+|---|---|---|
+| Base tree | OpenWrt master | `VIKINGYFY/immortalwrt`, branch `owrt` |
+| Kernel | 6.18.62 | 6.18.60 |
+| Release tag | `v36` | `v37` (and later tags) |
+| Character | Closest possible match to upstream master | Newer PPE driver series, more packages, more device support |
+| LuCI | `luci` (master) | `luci` (master) |
+
+Both columns ship the **same MR47BE hardware port** (device tree, board scripts,
+Ethernet bring-up, Wi-Fi calibration and defaults). They are separate products
+with separate version tags; they are not interchangeable and are never mixed
+in a single image.
+
+---
+
+## 2. What works
+
+| ✔ | Function | Notes |
+|---|---|---|
+| ✅ | WAN (DHCP client, Internet) | 2.5 GbE via QCA8084 SerDes → PCS0 → UNIPHY1 |
+| ✅ | LAN 1/2/3 | 2.5 GbE copper, switch mode |
+| ✅ | LuCI web UI | `http://192.168.5.1` (LAN) |
+| ✅ | SSH | dropbear, key/password |
+| ✅ | Wi-Fi 6 GHz | QCN6274, up to 2401.9 Mbit/s measured |
+| ✅ | Wi-Fi 5 GHz | QCN6274 |
+| ⚠️ | Wi-Fi 2.4 GHz | radio present, firmware load blocked by the SoC security zone (see §7) |
+| ✅ | LED / button handling | `etc/board.d/01_leds`, board.json generation |
+| ✅ | Stock recovery path | stock firmware is never erased |
+
+---
+
+## 3. How Ethernet actually works on this board (important)
+
+The MR47BE Ethernet path is a **three-layer chain**, and every layer must be in
+the right state or the ports stay silent. This is the single most common source
+of "the image boots but there is no Internet" reports for this device.
+
+### Layer 1 — Kernel: bring the QCA8084 up in *switch mode*
+
+The QCA8084 ("Manhattan") package can operate in two personalities: as a plain
+PHY (bypass) or as a **switch** with its own core memory and SerDes. The
+kernel driver performs the switch-mode bring-up:
+
+* hand over the switch core memories (`MEM_CTRL` / `MEM_ACC` configuration),
+* de-assert and enable the package/GCC/EPHY clocks (`SRDS0_SYS_CBCR`,
+  `EPHY*_SYS_CBCR`, `GEPHY*_TX_CBCR`),
+* configure PCS0/UNIPHY0 as the SGMII **PHY side** of the CPU port,
+* initialise the EPHYs that are *not* backed by a network device
+  (`config_init_siblings`), so that every front-panel jack actually decodes
+  symbols,
+* program the 2.5G SGMII+ framing and rate for the CPU port
+  (`PCS_MISC2_MODE_SGMII_PLUS`).
+
+### Layer 2 — Userland: flip the die to factory switch mode
+
+`/etc/init.d/mr47be-die-switch` (package `mr47be-die-switch`) uses the `mdio`
+utility to rewrite the switch `WORK_MODE` register from **0x20 (bypass)** to
+**0x10 (factory switch mode)**, then brings the LAN/WAN interfaces up and keeps
+a watchdog that repairs dead jacks and re-asserts the mode if it drifts.
+
+This step requires `mdio` with the QCA8084 switch object:
+
+```
+mdio 90000.mdio-1 qca 0xc90f030      # -> 0x00000010  (switch mode)
+```
+
+`mdio-tools` is patched for this (`mdio BUS qca ADDRESS [VALUE [MASK]]`);
+without that patch the flip cannot be performed at all and the board stays in
+bypass mode.
+
+### Layer 3 — The SerDes ↔ copper bridge
+
+Only in switch mode does the SerDes/PCS pair form a working bridge between the
+IPQ5332 MACs and the copper PHYs. In bypass mode frames leave the MAC but are
+never delivered, which shows up as:
+
+* `ip -s link show wan` → **RX packets = 0** while TX keeps counting,
+* `udhcpc: broadcasting discover` with **no OFFER**,
+* `ifstatus wan` → `up:false, pending:true` (netifd is waiting for a lease
+  that can never arrive).
+
+### The DSA driver is not required
+
+This port **does not use the DSA switch driver**. Layers 1 + 2 above are
+sufficient, and the reference image has **no DSA ports at all** — the visible
+interfaces are plain `lan` and `wan`, not `lan1`/`lan2`/`lan3` DSA devices.
+
+The experimental DSA path is intentionally **not enabled**: it relocates WAN
+from `gmac1` to a DSA port that never opens, which kills WAN and DHCP
+altogether. The `mr47be-die.dsa` runtime flag is therefore never installed.
+
+---
+
+## 4. Fixes in this release
+
+| # | Symptom | Measured evidence | Fix |
+|---|---|---|---|
+| 1 | Ethernet dead on WAN **and** LAN (RX = 0) | `mdio … qca 0xc90f030` → `0xffffffff` (switch register space unreachable) | Kernel switch-mode bring-up + userland `WORK_MODE` flip |
+| 2 | The flip could never be executed | image manifest: `mr47be-die-switch` absent | package enabled and installed |
+| 3 | `mdio` could not address the switch at all | manifest: `mdio-tools 1.3.2-r1` (no `qca` object) | `100-qca8084-atomic.patch` → `1.3.2-r3` (`Usage: mdio BUS qca`) |
+| 4 | Wrong distribution identification | image reported the wrong vendor string | release tag and `VERSION_DIST` taken from the correct tree |
+| 5 | No network configuration at all | `etc/board.d/01_leds` aborted → `board_detect` failed → no interfaces | shell syntax corrected, `board.json` produced again |
+
+---
+
+## 5. Installation
+
+### 5.1 From stock firmware (recommended)
+
+1. Boot the device into its stock firmware (`192.168.1.1`).
+2. **System → Firmware Upgrade** and upload
+   `transition_1_1_11_to_openwrt_6_18_62_FINAL_vNN.bin`.
+   This file keeps the original vendor header, so the stock bootloader accepts
+   it. **The stock firmware is not erased** and remains available for recovery.
+3. The device reboots into the new firmware. If the bootloader still points at
+   the stock slot, select the new slot once from the U-Boot console:
+
+```
+setenv tp_boot_idx 1
+saveenv
+reset
+```
+
+### 5.2 From a previous OpenWrt/ImmortalWRT build
+
+The `…-squashfs-sysupgrade.bin` image can be flashed directly with
+`sysupgrade`; the target, partition layout and bootloader expectations are
+identical.
+
+### 5.3 Recovery
+
+* Stock firmware: boot into U-Boot (`IPQ5332#` prompt) and run
+
+```
+setenv tp_boot_idx 0
+saveenv
+reset
+```
+
+* Serial console: **COM3, 115200 8N1** (FTDI). Higher baud rates are not
+  supported by this board.
+* If the board does not enumerate on the bootloader bus, hold a key during the
+  "Hit any key to stop autoboot" window.
+
+---
+
+## 6. Verifying a flash
+
+```
+# 1. switch mode reached?
+mdio 90000.mdio-1 qca 0xc90f030        # expect 0x00000010
+
+# 2. frames arriving on WAN?
+ip -s link show wan                    # RX packets must increase
+ip -s link show br-lan
+
+# 3. lease obtained?
+ifstatus wan                           # up:true, pending:false
+ip route | grep default                 # default via … dev wan
+
+# 4. Wi-Fi radios
+iw dev                                 # APs present
+iw phy1.1-ap0 station dump             # real signal values when a client is associated
+```
+
+---
+
+## 7. Known limitations
+
+* **2.4 GHz radio.** The radio is enumerated and the AP interface comes up, but
+  the WCSS firmware image is refused by the SoC security zone during the SCM
+  PAS authentication step (`-22 / EINVAL`). The failure happens before any
+  packet is transmitted, which is why the symptom is identical on all bands
+  and cannot be tuned away in user space.
+* **"255 dBm" in the LuCI wireless overview.** This is the unsigned sentinel
+  printed when no signal value is available (no associated client); the real
+  value appears as soon as a client is associated (`iw … station dump`).
+* **Boot time.** The first boot runs the board detection and network defaults,
+  so interfaces appear a few seconds after the kernel is up.
+
+---
+
+## 8. Files in a release
+
+| File | Purpose |
+|---|---|
+| `transition_1_1_11_to_openwrt_6_18_62_FINAL_vNN.bin` | Flash from **stock** firmware (vendor header preserved) |
+| `…-squashfs-sysupgrade.bin` | Flash from a previous OpenWrt/ImmortalWRT build |
+| `…-squashfs-factory.bin` / `.ubi` | Raw UBI image for U-Boot / factory use |
+| `…-uImage.itb` / `…-initramfs-uImage.itb` | Kernel / initramfs images |
+| `*.manifest` | Exact package list of the image |
+| `sha256sums` | Checksums for all files above |
+
+---
+
+## 9. Credits and licensing
+
+* Firmware base: **OpenWrt** and **ImmortalWRT** (GPL-2.0-only).
+* Qualcomm PPE / QCA8084 / QCN6274 drivers and the ath12k stack come from the
+  upstream kernel plus the MR47BE port patches in this repository.
+* Wi-Fi regulatory data and calibration are shipped with the ath12k firmware
+  packages.
+* The transition image builder used to produce the stock-flashable image is a
+  local build helper and is intentionally **not** published here; only the
+  resulting image is distributed.
