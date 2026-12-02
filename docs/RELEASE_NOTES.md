@@ -228,6 +228,3 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
   upstream kernel plus the MR47BE port patches in this repository.
 * Wi-Fi regulatory data and calibration are shipped with the ath12k firmware
   packages.
-* The transition image builder used to produce the stock-flashable image is a
-  local build helper and is intentionally **not** published here; only the
-  resulting image is distributed.

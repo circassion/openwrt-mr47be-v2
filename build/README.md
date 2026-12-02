@@ -91,14 +91,14 @@ these, in order of least effort:
 2. **Reboot** — a warm reboot re-runs the flip and the WAN link comes back with
    a fresh DHCP lease / PPPoE session. This is the reliable fallback.
 
-Both protocols were measured on hardware with the v100 image, switching between
-them on the same line without losing the port:
+Measured on hardware with the v100 image (WAN in DHCP mode, upstream router
+hands out the lease):
 
 | Step | Result |
 |---|---|
-| DHCP | `wan 192.168.10.194/24`, gateway in place, ICMP ~44 ms |
-| PPPoE | session up, default route via `pppoe-wan`, ICMP ~43 ms |
-| DHCP → PPPoE → DHCP | `p1_tx` kept advancing (1990 → 2027 → 2079), SerDes stayed at `0x0080` |
+| DHCP | lease obtained, gateway in place, ICMP ~44 ms |
+| `ifdown wan` → `ifup wan` | new lease, port-1 TX advancing, ICMP ~45 ms |
+| PHY1 full reset | port-1 TX resumed, Internet uninterrupted |
 | Warm reboot | WAN came back on its own (`p1_tx` 282 → 302, ICMP ~44 ms) |
 
 Two details of the die-switch implementation are worth knowing when debugging
