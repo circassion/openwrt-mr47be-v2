@@ -1,10 +1,10 @@
-# MR47BE v2 — Geçiş ve Kurtarma (v26)
+# MR47BE v2 — Geçiş ve Kurtarma (v100)
 
-Kapsam: Mercusys **MR47BE v2** (etikette `Ver: 2.x`) · stok **1.1.11** · imaj **v26 / kernel 6.18.62**
-İndirme: https://github.com/circassion/openwrt-mr47be-v2/releases/tag/v26
+Kapsam: Mercusys **MR47BE v2** (etikette `Ver: 2.x`) · stok **1.1.11** · imaj **v100 / kernel 6.18.66**
+İndirme: https://github.com/circassion/openwrt-mr47be-v2/releases/tag/v100
 
 > Resmi olmayan topluluk imajı. Riski siz üstlenirsiniz. UART erişiminiz varsa önce tam NAND yedeği alın (özellikle ART).
-> **Note:** the published image assets were refreshed with the **v27** build (kernel 6.18.62).
+> **Note:** the published image assets were refreshed with the **v100** build (kernel 6.18.66).
 > The file names are unchanged; the checksums below match the files in the release.
 
 ## 0. Kurallar
@@ -18,9 +18,9 @@ Kapsam: Mercusys **MR47BE v2** (etikette `Ver: 2.x`) · stok **1.1.11** · imaj 
 ## 1. Dosyalar
 | Dosya | Ne için |
 |---|---|
-| `transition_1_1_11_to_openwrt_6_18_62_FINAL_v26.bin` | Stok 1.1.11 → OpenWrt v26 (tek adım) |
-| `openwrt-...-transition-v26.bin` | Aynı dosya, repo adıyla |
-| `openwrt-...-squashfs-sysupgrade.bin` | OpenWrt → v26 güncelleme |
+| `transition_1_1_11_to_openwrt_6_18_66_FINAL_v100.bin` | Stok 1.1.11 → OpenWrt v100 (tek adım) |
+| `openwrt-...-transition-v100.bin` | Aynı dosya, repo adıyla |
+| `openwrt-...-squashfs-sysupgrade.bin` | OpenWrt → v100 güncelleme |
 | `MR47BE(EU)_V2_1.1.11 Build 20260302` | Kurtarma / stoka dönüş |
 | `factory.ubi`, `uImage.itb`, `initramfs-uImage.itb` | Geliştirici / UART / TFTP |
 
@@ -32,14 +32,14 @@ Kontrol: `certutil -hashfile <dosya> SHA256`
 1. Kablo LAN2'ye, PC'de IP **otomatik (DHCP)**.
 2. Tarayıcı: **http://192.168.1.1** → stok Mercusys arayüzü. Parola etikette; bilinmiyorsa reset 10 sn.
 3. Sürümün **1.1.11** olduğunu doğrulayın.
-4. **System → Firmware Upgrade → Yerel Yükseltme** → `transition_..._FINAL_v26.bin` → **Upgrade**.
+4. **System → Firmware Upgrade → Yerel Yükseltme** → `transition_..._FINAL_v100.bin` → **Upgrade**.
 5. Çubuk 1–2 dk ilerler, cihaz kendi yeniden başlar. Sonra 3–5 dk bekleyin.
 6. **http://192.168.5.1** → kullanıcı `root`, parola **boş**.
 7. OpenWrt açılıyor ama sonraki yeniden başlatmada stoka dönüyorsa kalıcı yapın:
    `fw_setenv tp_boot_idx 1` → `reboot`
-8. İlk işler: root parolası koyun, `OpenWRT_2G/5G/6G` şifrelerini (`12345678`) değiştirin, ülke kodunu seçin.
+8. İlk işler: root parolası koyun, `MercuWRT_2G/5G/6G` şifrelerini (`12345678`) değiştirin, ülke kodunu seçin.
 
-## 3. OpenWrt güncelleme (v11…v25 → v26)
+## 3. OpenWrt güncelleme (v11…v99 → v100)
 LuCI → **System → Backup / Flash Firmware → Flash new firmware image** → `...squashfs-sysupgrade.bin`.
 "Ayarları koru" işaretli kalabilir. Çok eski sürümlerden (v10/v13) temiz kurulum önerilir.
 

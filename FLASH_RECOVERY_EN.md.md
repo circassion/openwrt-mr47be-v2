@@ -1,10 +1,10 @@
-# MR47BE v2 — Flashing & Recovery (v26)
+# MR47BE v2 — Flashing & Recovery (v100)
 
-Scope: Mercusys **MR47BE v2** (label `Ver: 2.x`) · stock **1.1.11** · image **v26 / kernel 6.18.62**
-Downloads: https://github.com/circassion/openwrt-mr47be-v2/releases/tag/v26
+Scope: Mercusys **MR47BE v2** (label `Ver: 2.x`) · stock **1.1.11** · image **v100 / kernel 6.18.66**
+Downloads: https://github.com/circassion/openwrt-mr47be-v2/releases/tag/v100
 
 > Unofficial community build. Use at your own risk. If you have UART access, take a full NAND backup first (especially ART).
-> **Note:** the published image assets were refreshed with the **v27** build (kernel 6.18.62).
+> **Note:** the published image assets were refreshed with the **v100** build (kernel 6.18.66).
 > The file names are unchanged; the checksums below match the files in the release.
 
 ## 0. Rules
@@ -18,9 +18,9 @@ Downloads: https://github.com/circassion/openwrt-mr47be-v2/releases/tag/v26
 ## 1. Files
 | File | Purpose |
 |---|---|
-| `transition_1_1_11_to_openwrt_6_18_62_FINAL_v26.bin` | stock 1.1.11 → OpenWrt v26 (one step) |
-| `openwrt-...-transition-v26.bin` | same bytes, repo name |
-| `openwrt-...-squashfs-sysupgrade.bin` | OpenWrt → v26 update |
+| `transition_1_1_11_to_openwrt_6_18_66_FINAL_v100.bin` | stock 1.1.11 → OpenWrt v100 (one step) |
+| `openwrt-...-transition-v100.bin` | same bytes, repo name |
+| `openwrt-...-squashfs-sysupgrade.bin` | OpenWrt → v100 update |
 | `MR47BE(EU)_V2_1.1.11 Build 20260302` | recovery / back to stock |
 | `factory.ubi`, `uImage.itb`, `initramfs-uImage.itb` | development / UART / TFTP |
 
@@ -32,14 +32,14 @@ Verify: `certutil -hashfile <file> SHA256`
 1. Cable into LAN2, PC set to **DHCP**.
 2. Browser: **http://192.168.1.1** → stock Mercusys UI. Password is on the label; unknown → hold reset 10 s.
 3. Confirm the stock version is **1.1.11**.
-4. **System → Firmware Upgrade → Local Upgrade** → `transition_..._FINAL_v26.bin` → **Upgrade**.
+4. **System → Firmware Upgrade → Local Upgrade** → `transition_..._FINAL_v100.bin` → **Upgrade**.
 5. The bar runs 1–2 min, the router reboots on its own. Then wait 3–5 min.
 6. **http://192.168.5.1** → user `root`, **empty** password.
 7. If OpenWrt boots but the next reboot returns to stock, make it permanent:
    `fw_setenv tp_boot_idx 1` → `reboot`
-8. First actions: set a root password, change the `OpenWRT_2G/5G/6G` keys (`12345678`), set your country code.
+8. First actions: set a root password, change the `MercuWRT_2G/5G/6G` keys (`12345678`), set your country code.
 
-## 3. Updating OpenWrt (v11…v25 → v26)
+## 3. Updating OpenWrt (v11…v99 → v100)
 LuCI → **System → Backup / Flash Firmware → Flash new firmware image** → `...squashfs-sysupgrade.bin`.
 "Keep settings" may stay checked. From very old builds (v10/v13) do a clean install.
 

@@ -142,12 +142,12 @@ Three networks are ready out of the box:
 
 | Network (SSID) | Password | Best for |
 |---|---|---|
-| `OpenWRT_2G` | `12345678` | Old devices / longest range |
-| `OpenWRT_5G` | `12345678` | **Daily use (recommended)** |
-| `OpenWRT_6G` | `12345678` | New phones and laptops, fastest |
+| `MercuWRT_2G` | `12345678` | Old devices / longest range |
+| `MercuWRT_5G` | `12345678` | **Daily use (recommended)** |
+| `MercuWRT_6G` | `12345678` | New phones and laptops, fastest |
 
 > [!NOTE]
-> Security is **WPA3**. If a very old device cannot connect, try `OpenWRT_2G` or switch that network to WPA2 in LuCI.
+> Security is **WPA3**. If a very old device cannot connect, try `MercuWRT_2G` or switch that network to WPA2 in LuCI.
 
 ---
 

@@ -142,12 +142,12 @@ Cihaz açıldığında **3 Wi-Fi ağı** hazır gelir:
 
 | Ağ adı (SSID) | Şifre | Ne için |
 |---|---|---|
-| `OpenWRT_2G` | `12345678` | Eski cihazlar / en uzak mesafe |
-| `OpenWRT_5G` | `12345678` | **Günlük kullanım (önerilen)** |
-| `OpenWRT_6G` | `12345678` | Yeni telefon ve bilgisayarlar, en hızlı |
+| `MercuWRT_2G` | `12345678` | Eski cihazlar / en uzak mesafe |
+| `MercuWRT_5G` | `12345678` | **Günlük kullanım (önerilen)** |
+| `MercuWRT_6G` | `12345678` | Yeni telefon ve bilgisayarlar, en hızlı |
 
 > [!NOTE]
-> Güvenlik **WPA3**'tür. Çok eski bir cihaz bağlanamazsa `OpenWRT_2G`'yi dene veya LuCI'den o ağı WPA2'ye çevir.
+> Güvenlik **WPA3**'tür. Çok eski bir cihaz bağlanamazsa `MercuWRT_2G`'yi dene veya LuCI'den o ağı WPA2'ye çevir.
 
 ---
 

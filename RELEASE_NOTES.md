@@ -17,8 +17,8 @@ Two independent build columns are maintained for this device:
 | | **OpenWrt column** | **ImmortalWRT column** |
 |---|---|---|
 | Base tree | OpenWrt master | `VIKINGYFY/immortalwrt`, branch `owrt` |
-| Kernel | 6.18.62 | 6.18.60 |
-| Release tag | `v36` | `v37` (and later tags) |
+| Kernel | 6.18.66 | 6.18.60 |
+| Release tag | `v100` | `v37` (and later tags) |
 | Character | Closest possible match to upstream master | Newer PPE driver series, more packages, more device support |
 | LuCI | `luci` (master) | `luci` (master) |
 
@@ -117,6 +117,17 @@ altogether. The `mr47be-die.dsa` runtime flag is therefore never installed.
 | 4 | Wrong distribution identification | image reported the wrong vendor string | release tag and `VERSION_DIST` taken from the correct tree |
 | 5 | No network configuration at all | `etc/board.d/01_leds` aborted → `board_detect` failed → no interfaces | shell syntax corrected, `board.json` produced again |
 
+### v100: WAN stability
+
+Measured on hardware (kernel 6.18.66), on the same line, switching protocols
+without touching the cable:
+
+| # | Symptom | Measured evidence | Fix |
+|---|---|---|---|
+| 6 | PPPoE/DHCP worked after a cold boot but died after switching protocol or after a PHY flap | `p1_tx` collapsed `1554 → 2`, `phy5 0x18` stuck at `0x0180`, no PADO reply | `serdes_fix()` now runs on the 2500base-x CPU trunk (the old guard required 1000 Mb/s, so it never ran here), verifies the `0x0080` write and only then falls back to `reg 0x00 = 0x1340` |
+| 7 | After the watchdog's PHY1 full reset the copper link returned but nothing was transmitted | `p1_tx` frozen while `BMSR=0x796d`, `reg17=0xbd0c` (link up) | new `sgmii_rebind()` re-establishes `UNIPHY0 0x11b = 0x0820`, pulses the UNIPHY reset and re-applies `MUX` after every PHY1 reset |
+| 8 | WAN dead after `sysupgrade` / warm reboot | `init.d stop()` called `revert`; a warm reboot does not reset the die, so the next boot started from a half-configured switch (`WORK_MODE=0x10`, `p1_tx=0`, device unreachable) | `stop()` no longer reverts; the applied state is kept until power-on |
+
 ---
 
 ## 5. Installation
@@ -125,7 +136,7 @@ altogether. The `mr47be-die.dsa` runtime flag is therefore never installed.
 
 1. Boot the device into its stock firmware (`192.168.1.1`).
 2. **System → Firmware Upgrade** and upload
-   `transition_1_1_11_to_openwrt_6_18_62_FINAL_vNN.bin`.
+   `transition_1_1_11_to_openwrt_6_18_66_FINAL_v100.bin`.
    This file keeps the original vendor header, so the stock bootloader accepts
    it. **The stock firmware is not erased** and remains available for recovery.
 3. The device reboots into the new firmware. If the bootloader still points at
@@ -200,7 +211,7 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
 
 | File | Purpose |
 |---|---|
-| `transition_1_1_11_to_openwrt_6_18_62_FINAL_vNN.bin` | Flash from **stock** firmware (vendor header preserved) |
+| `transition_1_1_11_to_openwrt_6_18_66_FINAL_v100.bin` | Flash from **stock** firmware (vendor header preserved) |
 | `…-squashfs-sysupgrade.bin` | Flash from a previous OpenWrt/ImmortalWRT build |
 | `…-squashfs-factory.bin` / `.ubi` | Raw UBI image for U-Boot / factory use |
 | `…-uImage.itb` / `…-initramfs-uImage.itb` | Kernel / initramfs images |

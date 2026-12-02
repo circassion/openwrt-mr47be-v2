@@ -1,10 +1,10 @@
-# MR47BE v2 — Прошивка и восстановление (v26)
+# MR47BE v2 — Прошивка и восстановление (v100)
 
-Применимо: Mercusys **MR47BE v2** (на наклейке `Ver: 2.x`) · сток **1.1.11** · образ **v26 / ядро 6.18.62**
-Скачать: https://github.com/circassion/openwrt-mr47be-v2/releases/tag/v26
+Применимо: Mercusys **MR47BE v2** (на наклейке `Ver: 2.x`) · сток **1.1.11** · образ **v100 / ядро 6.18.66**
+Скачать: https://github.com/circassion/openwrt-mr47be-v2/releases/tag/v100
 
 > Неофициальная сборка сообщества. Все действия — на ваш риск. Если есть UART, сначала сделайте полный дамп NAND (особенно ART).
-> **Note:** the published image assets were refreshed with the **v27** build (kernel 6.18.62).
+> **Note:** the published image assets were refreshed with the **v100** build (kernel 6.18.66).
 > The file names are unchanged; the checksums below match the files in the release.
 
 ## 0. Правила
@@ -18,9 +18,9 @@
 ## 1. Файлы
 | Файл | Назначение |
 |---|---|
-| `transition_1_1_11_to_openwrt_6_18_62_FINAL_v26.bin` | сток 1.1.11 → OpenWrt v26 (один шаг) |
-| `openwrt-...-transition-v26.bin` | тот же файл, имя репозитория |
-| `openwrt-...-squashfs-sysupgrade.bin` | обновление OpenWrt → v26 |
+| `transition_1_1_11_to_openwrt_6_18_66_FINAL_v100.bin` | сток 1.1.11 → OpenWrt v100 (один шаг) |
+| `openwrt-...-transition-v100.bin` | тот же файл, имя репозитория |
+| `openwrt-...-squashfs-sysupgrade.bin` | обновление OpenWrt → v100 |
 | `MR47BE(EU)_V2_1.1.11 Build 20260302` | восстановление / возврат на сток |
 | `factory.ubi`, `uImage.itb`, `initramfs-uImage.itb` | разработка / UART / TFTP |
 
@@ -32,14 +32,14 @@ SHA-256 (sysupgrade): `9603b128cd300ec84045dffd3096fcfd2e1c53d652027898033fbd66b
 1. Кабель в LAN2, на ПК IP **автоматически (DHCP)**.
 2. Браузер: **http://192.168.1.1** → стоковый интерфейс Mercusys. Пароль на наклейке; неизвестен — reset 10 с.
 3. Убедитесь, что версия стока **1.1.11**.
-4. **System → Firmware Upgrade → Локальное обновление** → `transition_..._FINAL_v26.bin` → **Upgrade**.
+4. **System → Firmware Upgrade → Локальное обновление** → `transition_..._FINAL_v100.bin` → **Upgrade**.
 5. Полоса идёт 1–2 мин, роутер перезагрузится сам. Затем ждите 3–5 мин.
 6. **http://192.168.5.1** → логин `root`, пароль **пустой**.
 7. Если OpenWrt загружается, но после следующей перезагрузки снова сток — закрепите:
    `fw_setenv tp_boot_idx 1` → `reboot`
-8. Сразу: задайте пароль root, смените ключи `OpenWRT_2G/5G/6G` (`12345678`), выберите свою страну.
+8. Сразу: задайте пароль root, смените ключи `MercuWRT_2G/5G/6G` (`12345678`), выберите свою страну.
 
-## 3. Обновление OpenWrt (v11…v25 → v26)
+## 3. Обновление OpenWrt (v11…v99 → v100)
 LuCI → **System → Backup / Flash Firmware → Flash new firmware image** → `...squashfs-sysupgrade.bin`.
 «Keep settings» можно оставить. С очень старых сборок (v10/v13) — чистая установка.
 
