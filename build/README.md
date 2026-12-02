@@ -1,17 +1,17 @@
-# Reproducible build — MR47BE V2 (v27)
+# Reproducible build — MR47BE V2 (v100)
 
 This directory contains the recipe and the device-specific changes needed to
 rebuild the OpenWrt image for the **Mercusys MR47BE V2** (Qualcomm IPQ5332,
 Wi-Fi 7).
 
-The v27 image was built from:
+The v100 image was built from:
 
 | Item | Value |
 |---|---|
 | OpenWrt base commit | `83384b861ffbafe757c803e654e89b8e0ab2dbd0` |
-| Kernel | 6.18.62 |
+| Kernel | 6.18.66 |
 | Target / board | `qualcommbe/ipq53xx` / `mercusys,mr47be-v2` |
-| Version stamp | `v27` / `mr47be-v27` |
+| Version stamp | `OpenWrt mr47be-v2` (`VERSION_CODE=mr47be-v2`, no invented version number) |
 | LuCI feed | `5599f42b0eb861cd0414391fb412b0947b1e4e13` |
 | Packages feed | `0d5f51b58e878508ff2df6189b98c6511c33ae51` |
 
@@ -40,6 +40,19 @@ MR47BE port setup, Wi-Fi 2.4/5/6 GHz and SSH.
 - **Extra LuCI apps:** `luci-app-mr47be-boot` (stock ⇄ OpenWrt boot
   selector), `luci-app-sqm`, `luci-app-upnp` + `miniupnpd-nftables`,
   `luci-app-wol`, `luci-app-vantage` and `luci-theme-vantage`.
+
+## Changes in this revision (v27 → v100)
+
+| Area | Change |
+|---|---|
+| Kernel | `target/linux/generic/kernel-6.18` moves from **6.18.62** to **6.18.66** (with the matching kernel.org SHA-256). |
+| Generic patches | Patches whose content is already upstream in 6.18.66 are no longer applied: `439` (macronix), `500` / `504` (ksmbd), `706-04` (flowtable VLAN id), `793-01` … `793-04` (mtk_wed) and `880` (st1202 blink). They are removed by `0003-target-generic.patch`. |
+| Rebased patches | `452` (EFI code style), `710` (bridge BPDU knob) and `736-03` (mtk_ppe) were regenerated against the 6.18.66 sources; the bridge one follows the new `BR_BPDU_FILTER_BIT` enum. |
+| mac80211 | New build patch `211-wireless_nlevent_flush-netns.patch`: backports-7.2 is adapted to the 6.18.66 API (`wireless_nlevent_flush(struct net *)`, `class.namespace` returning `const struct ns_common *`). |
+| Wi-Fi defaults | Default SSIDs are `MercuWRT_2G`, `MercuWRT_5G` and `MercuWRT_6G`. Channels (5 / 48 / 49), widths (EHT40 / EHT80 / EHT160) and encryption are unchanged. |
+| WAN SerDes repair | `serdes_fix()` in `mr47be-die-switch` only ran when the CPU link reported **1000 Mb/s**, but on this board the CPU link is the fixed 2500base-x trunk, so the repair never executed (measured: `phy5 0x18` stuck at `0x0180`, `p1_tx` frozen). It now accepts 1000 and 2500, verifies the `0x0080` write and only restarts SerDes autonegotiation (`reg 0x00 = 0x1340`) when clearing `0x18` does not stick. |
+| PHY1 reset recovery | A PHY1 reset (the watchdog's "WAN full reset") tears down the PHY1 ↔ switch port-1 SGMII binding: the copper link comes back, but the die transmits nothing (`p1_tx` frozen). New `sgmii_rebind()` re-establishes `UNIPHY0 0x11b = 0x0820`, pulses the UNIPHY reset and re-applies `MUX` after every reset. |
+| Shutdown | `init.d stop()` no longer calls `revert`. Restoring the pre-flip register set while the die is in switch mode (`0x10`) leaves it half-configured — CPU face ↔ LAN path dead, device unreachable — and a warm reboot does **not** reset the die, so the next boot started from that broken state. Only a power cycle cleared it. |
 
 ## Changes in this revision (v26 → v27)
 
@@ -74,8 +87,18 @@ these, in order of least effort:
 
 1. **Toggle the WAN interface** — LuCI → Network → Interfaces → WAN → *Disable*,
    wait a few seconds, then *Enable* (or `ifdown wan && ifup wan`).
-2. **Reboot** — a cold or warm reboot re-runs the flip and the WAN link comes
-   back with a fresh PPPoE session. This is the reliable fallback.
+2. **Reboot** — a warm reboot re-runs the flip and the WAN link comes back with
+   a fresh DHCP lease / PPPoE session. This is the reliable fallback.
+
+Both protocols were measured on hardware with the v100 image, switching between
+them on the same line without losing the port:
+
+| Step | Result |
+|---|---|
+| DHCP | `wan 192.168.10.194/24`, gateway in place, ICMP ~44 ms |
+| PPPoE | session up, default route via `pppoe-wan`, ICMP ~43 ms |
+| DHCP → PPPoE → DHCP | `p1_tx` kept advancing (1990 → 2027 → 2079), SerDes stayed at `0x0080` |
+| Warm reboot | WAN came back on its own (`p1_tx` 282 → 302, ICMP ~44 ms) |
 
 Two details of the die-switch implementation are worth knowing when debugging
 the WAN, because they are the reason the flip is not instant:
@@ -85,13 +108,14 @@ the WAN, because they are the reason the flip is not instant:
 * `PS1` (port-1 `PORT_STATUS`, `0x80`) is never written by the die-switch
   script — it only programs `PS0/PS2/PS3/PS4/PS5` — and the port-1
   RCG/CBCR block is not programmed either, unlike the port-4/port-5 blocks.
-  On a unit that ended up with a stale port-1 status the die reported the WAN
-  port as 10M/half duplex and nothing was passed through it. The script's own
-  watchdog notices this (`WAN-DEAD MOD-A detected: ... p1_tx=0->0`) but only
-  tries a PHY reset, which does not help.
+  A PHY1 reset therefore used to leave the port with a working copper link but
+  no transmit path (`WAN-DEAD MOD-A detected: ... p1_tx=0->0`). Since v100 the
+  reset is always followed by `sgmii_rebind()`, which restores the binding, and
+  a measured reset cycle keeps `p1_tx` advancing.
 
-Programming `PS1` together with the port-1 RCG/CBCR block is the open task for
-the next revision.
+Programming `PS1` together with the port-1 RCG/CBCR block is still the open task
+for the next revision; the rebind makes the reset path recoverable in the
+meantime.
 
 ## Requirements
 
@@ -118,7 +142,7 @@ cd openwrt-mr47be-v2
 ./build/build.sh
 ```
 
-By default the OpenWrt tree is created in `./openwrt-mr47be-v27` and the
+By default the OpenWrt tree is created in `./openwrt-mr47be-v100` and the
 images end up there, under `bin/targets/qualcommbe/ipq53xx/`.
 
 Useful overrides:
@@ -188,8 +212,8 @@ the tooling is distributed here; use your own dump.
   - `0002-target-qualcommbe.patch` — DTS, drivers, target files, kernel patches
   - `0003-target-generic.patch` — generic kernel backports
 
-The default wireless configuration uses the key `12345678`. Change it after the
-first boot.
+The default wireless configuration keeps the same placeholder key as the
+earlier releases. Change it after the first boot.
 
 ## Difference from the published v26 image
 

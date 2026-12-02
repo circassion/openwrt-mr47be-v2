@@ -24,6 +24,7 @@
 | □ | Current | Status |
 |-----|-----------------------|---------------------------|
 | ✅ | WAN (DHCP + Internet  |  2.5G/1G Working (QCA8084) |
+| ✅ | WAN (PPPoE session)   |  Up, ICMP ~43 ms (QCA8084) |
 | ✅ | LAN1 (Ethernet)       | 2.5G/1G Working (QCA8084)  |
 | ✅ | LuCI (Web UI )        |  Working                   |
 | ✅ | Wi-Fi 5/6GHz (QCN6274)| QCN6274 WiFi 7 firmware    |

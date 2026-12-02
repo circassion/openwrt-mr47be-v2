@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 #
 # Reproducible build for the Mercusys MR47BE V2 (IPQ5332) OpenWrt port.
-# The v27 release was built from OpenWrt SNAPSHOT commit 83384b8
-# (kernel 6.18.62) with the patches in ./patches.
+# The v100 release was built from OpenWrt SNAPSHOT commit 83384b8 with the
+# patches in ./patches. The kernel version is part of those patches:
+# 0003-target-generic.patch raises target/linux/generic/kernel-6.18 from
+# 6.18.62 to 6.18.66 and carries the matching kernel.org checksum.
 #
 # Usage:
 #   ./build/build.sh
@@ -13,10 +15,13 @@ set -euo pipefail
 
 BASE_COMMIT="83384b861ffbafe757c803e654e89b8e0ab2dbd0"
 OPENWRT_REPO="${OPENWRT_REPO:-https://github.com/openwrt/openwrt.git}"
-WORK="${WORK:-$PWD/openwrt-mr47be-v27}"
+WORK="${WORK:-$PWD/openwrt-mr47be-v100}"
 JOBS="${JOBS:-$(nproc)}"
-VERSION_NUMBER="${VERSION_NUMBER:-v27}"
-VERSION_CODE="${VERSION_CODE:-mr47be-v27}"
+# Firmware identity: the release tag is v100, but the firmware itself must not
+# invent a version number.  DISTRIB_DESCRIPTION is therefore "<DIST> <CODE>",
+# i.e. "OpenWrt mr47be-v2" (see the template patch below).
+VERSION_NUMBER="${VERSION_NUMBER:-}"
+VERSION_CODE="${VERSION_CODE:-mr47be-v2}"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -47,6 +52,13 @@ for p in "$HERE"/patches/*.patch; do
 		git apply "$p"
 	fi
 done
+
+# /etc/openwrt_release: DISTRIB_DESCRIPTION must be "OpenWrt <code>", not
+# "OpenWrt SNAPSHOT <code>" and never a made-up "v28"/"v100" version.
+log "Setting the release description template"
+sed -i "s|^DISTRIB_DESCRIPTION=.*|DISTRIB_DESCRIPTION='%D %C'|" \
+	package/base-files/files/etc/openwrt_release
+grep '^DISTRIB_DESCRIPTION' package/base-files/files/etc/openwrt_release
 
 log "Updating feeds at the pinned revisions"
 cp "$HERE/feeds.conf" feeds.conf
