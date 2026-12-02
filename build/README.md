@@ -53,6 +53,7 @@ MR47BE port setup, Wi-Fi 2.4/5/6 GHz and SSH.
 | WAN SerDes repair | `serdes_fix()` in `mr47be-die-switch` only ran when the CPU link reported **1000 Mb/s**, but on this board the CPU link is the fixed 2500base-x trunk, so the repair never executed (measured: `phy5 0x18` stuck at `0x0180`, `p1_tx` frozen). It now accepts 1000 and 2500, verifies the `0x0080` write and only restarts SerDes autonegotiation (`reg 0x00 = 0x1340`) when clearing `0x18` does not stick. |
 | PHY1 reset recovery | A PHY1 reset (the watchdog's "WAN full reset") tears down the PHY1 ↔ switch port-1 SGMII binding: the copper link comes back, but the die transmits nothing (`p1_tx` frozen). New `sgmii_rebind()` re-establishes `UNIPHY0 0x11b = 0x0820`, pulses the UNIPHY reset and re-applies `MUX` after every reset. |
 | Shutdown | `init.d stop()` no longer calls `revert`. Restoring the pre-flip register set while the die is in switch mode (`0x10`) leaves it half-configured — CPU face ↔ LAN path dead, device unreachable — and a warm reboot does **not** reset the die, so the next boot started from that broken state. Only a power cycle cleared it. |
+| Power LED | The device tree sets `sys_green` and `sys_orange` both to `default-state = "on"` and `/etc/config/system` has no LED rule, so both lamps stayed lit. `mr47be_ledd` now drives them from connectivity: internet reachable → green on / orange off, no internet → orange on / green off. |
 
 ## Changes in this revision (v26 → v27)
 

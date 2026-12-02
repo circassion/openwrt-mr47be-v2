@@ -127,6 +127,7 @@ without touching the cable:
 | 6 | PPPoE/DHCP worked after a cold boot but died after switching protocol or after a PHY flap | `p1_tx` collapsed `1554 → 2`, `phy5 0x18` stuck at `0x0180`, no PADO reply | `serdes_fix()` now runs on the 2500base-x CPU trunk (the old guard required 1000 Mb/s, so it never ran here), verifies the `0x0080` write and only then falls back to `reg 0x00 = 0x1340` |
 | 7 | After the watchdog's PHY1 full reset the copper link returned but nothing was transmitted | `p1_tx` frozen while `BMSR=0x796d`, `reg17=0xbd0c` (link up) | new `sgmii_rebind()` re-establishes `UNIPHY0 0x11b = 0x0820`, pulses the UNIPHY reset and re-applies `MUX` after every PHY1 reset |
 | 8 | WAN dead after `sysupgrade` / warm reboot | `init.d stop()` called `revert`; a warm reboot does not reset the die, so the next boot started from a half-configured switch (`WORK_MODE=0x10`, `p1_tx=0`, device unreachable) | `stop()` no longer reverts; the applied state is kept until power-on |
+| 9 | Power LED: green **and** orange lit at the same time | DTS declares `sys_green` (gpio33) and `sys_orange` (gpio34) both `default-state = "on"`, and `/etc/config/system` contains no LED rule, so nothing ever cleared orange | `mr47be_ledd` now drives both: internet reachable → green on / orange off, no internet → orange on / green off. Measured: WAN down → `green=0 orange=1`, WAN up → `green=1 orange=0` |
 
 ---
 

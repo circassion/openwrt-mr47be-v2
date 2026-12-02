@@ -76,10 +76,10 @@ index 0000000..2deeb1e
 +2 lan3 1
 diff --git a/target/linux/qualcommbe/base-files/usr/sbin/mr47be_ledd b/target/linux/qualcommbe/base-files/usr/sbin/mr47be_ledd
 new file mode 100755
-index 0000000..1e375b2
+index 0000000..7932b4d
 --- /dev/null
 +++ b/target/linux/qualcommbe/base-files/usr/sbin/mr47be_ledd
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,219 @@
 +#!/bin/sh
 +# mr47be_ledd - MR47BE V2 (IPQ5332 + entegre QCA8084) port LED servisi
 +#
@@ -137,6 +137,31 @@ index 0000000..1e375b2
 +	_b=$(cat "/sys/class/leds/$1/brightness" 2>/dev/null)
 +	[ "$_b" = "$2" ] && return 0
 +	echo "$2" > "/sys/class/leds/$1/brightness" 2>/dev/null
++}
++
++# v100: guc LED'i. DTS'te sys_green (gpio33) ve sys_orange (gpio34) ikisi de
++# default-state="on" geliyor ve /etc/config/system icinde LED kurali yok, bu
++# yuzden iki lamba birden yaniyordu. Burada tek kural uygulanir:
++#   internet var  -> yesil yanar, turuncu soner
++#   internet yok  -> turuncu yanar, yesil soner
++power_net_ok(){
++	ip route 2>/dev/null | grep -q '^default' || return 1
++	ping -c 1 -W 2 -q 1.1.1.1 >/dev/null 2>&1 && return 0
++	ping -c 1 -W 2 -q 8.8.8.8 >/dev/null 2>&1
++}
++
++power_led(){
++	if power_net_ok; then
++		_pf=0
++		led_set sys_green 1
++		led_set sys_orange 0
++	else
++		# tek paket kaybinda LED oynamasin: 2 ardisik basarisizlik (~10 s)
++		_pf=$(( ${_pf:-0} + 1 ))
++		[ "$_pf" -ge 2 ] || return 0
++		led_set sys_green 0
++		led_set sys_orange 1
++	fi
 +}
 +
 +phyled_set(){ # $1 = phy addr, $2 = phy LED index, $3 = 0/1
@@ -226,6 +251,12 @@ index 0000000..1e375b2
 +
 +run_daemon(){
 +	log "daemon basladi (bus=$BUS map=$MAP)"
++	# v100: acilista internet gelene kadar turuncu, yesil sonuk.
++	led_set sys_green 0
++	led_set sys_orange 1
++	_pf=0
++	power_led
++	_pc=0
 +	while true; do
 +		map_lines | while read -r _phy _led _idx; do
 +			[ -n "$_phy" ] && [ -n "$_led" ] || continue
@@ -252,6 +283,8 @@ index 0000000..1e375b2
 +				phyled_set "$_phy" "$_idx" 1
 +			fi
 +		done
++		_pc=$(( _pc + 1 ))
++		[ "$_pc" -ge 5 ] && { _pc=0; power_led; }
 +		sleep "$POLL"
 +	done
 +}
