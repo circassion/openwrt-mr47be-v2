@@ -245,8 +245,8 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
 `…-squashfs-sysupgrade.bin` (22 139 173 bytes) SHA-256:
 `e2a762dcd253bffc8eb342d3f5806fd77cfff915ad149a58779a16dfa039e192`
 
-Stock-to-OpenWrt transition images are **not** rebuilt for v101; use the v100
-transition image to get onto OpenWrt first, then `sysupgrade` to v101.
+Stock-to-OpenWrt transition images are **not** attached to this release; use the
+v100 transition image to get onto OpenWrt first, then `sysupgrade` to v101.
 
 Verified on hardware (2026-12-06): boot OK on 6.18.66, all three radios up
 (2.4 GHz 26 dBm, 5 GHz 23 dBm, 6 GHz 24 dBm / 320 MHz), first-boot filter
