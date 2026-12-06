@@ -214,11 +214,11 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
 
 ## 7. Known limitations
 
-* **2.4 GHz radio.** The radio is enumerated and the AP interface comes up, but
-  the WCSS firmware image is refused by the SoC security zone during the SCM
-  PAS authentication step (`-22 / EINVAL`). The failure happens before any
-  packet is transmitted, which is why the symptom is identical on all bands
-  and cannot be tuned away in user space.
+* **2.4 GHz radio (ImmortalWRT column only).** In the ImmortalWRT tree the WCSS
+  firmware image can be refused by the SoC security zone during the SCM PAS
+  authentication step (`-22 / EINVAL`), which keeps 2.4 GHz down; that tree is
+  missing the `q6_fw0.mdt` hash-segment patch. The OpenWrt column (v100 and
+  v101) carries the patch and 2.4 GHz is up (26 dBm measured).
 * **"255 dBm" in the LuCI wireless overview (fixed in v101).** Earlier
   images showed `255 dBm (2147483647 mW)` in the *Maximum transmit power*
   dropdown. This was not a signal or RF value: `rpcd-mod-iwinfo` returned the
@@ -232,18 +232,27 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
 
 ## 8. Files in a release
 
-> **v101 is a build-recipe tag.** No prebuilt images are attached to it.
-> Building from the tag with `./build/build.sh` produces the files below,
-> including the LuCI txpower fix.
+> **v101 ships prebuilt images** (7 assets) on top of the build recipe.
 
 | File | Purpose |
 |---|---|
-| `transition_1_1_11_to_openwrt_6_18_66_FINAL_v100.bin` | Flash from **stock** firmware (vendor header preserved) |
-| `…-squashfs-sysupgrade.bin` | Flash from a previous OpenWrt/ImmortalWRT build |
+| `…-squashfs-sysupgrade.bin` | Flash from a previous OpenWrt build (config preserved) |
 | `…-squashfs-factory.bin` / `.ubi` | Raw UBI image for U-Boot / factory use |
 | `…-uImage.itb` / `…-initramfs-uImage.itb` | Kernel / initramfs images |
-| `*.manifest` | Exact package list of the image |
-| `sha256sums` | Checksums for all files above |
+| `…-mercusys_mr47be-v2.manifest` | Exact package list of the image |
+| `sha256sums.txt` | Checksums for all files above |
+
+`…-squashfs-sysupgrade.bin` (22 139 173 bytes) SHA-256:
+`e2a762dcd253bffc8eb342d3f5806fd77cfff915ad149a58779a16dfa039e192`
+
+Stock-to-OpenWrt transition images are **not** rebuilt for v101; use the v100
+transition image to get onto OpenWrt first, then `sysupgrade` to v101.
+
+Verified on hardware (2026-12-06): boot OK on 6.18.66, all three radios up
+(2.4 GHz 26 dBm, 5 GHz 23 dBm, 6 GHz 24 dBm / 320 MHz), first-boot filter
+applied by the image itself (`/etc/uci-defaults/99-luci-txpower-filter` runs and
+removes itself), `255` dropped from the dropdown, WAN/LAN/internet working,
+AmneziaWG/SQM/UPnP/WoL packages installed and `modprobe amneziawg` OK.
 
 ---
 
