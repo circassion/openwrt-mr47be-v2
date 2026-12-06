@@ -1,4 +1,4 @@
-# Reproducible build — MR47BE V2 (v100)
+# Reproducible build — MR47BE V2 (v100 / v101)
 
 This directory contains the recipe and the device-specific changes needed to
 rebuild the OpenWrt image for the **Mercusys MR47BE V2** (Qualcomm IPQ5332,
@@ -47,6 +47,13 @@ MR47BE port setup, Wi-Fi 2.4/5/6 GHz and SSH.
   invalid entry out of the list. This is display-only: the real Tx-Power is
   24 dBm (6 GHz), 23 dBm (5 GHz) and 26 dBm (2.4 GHz). No RF, regulatory or
   channel setting is changed.
+
+## Changes in this revision (v100 → v101)
+
+| Area | Change |
+|---|---|
+| LuCI txpower display | `files/etc/uci-defaults/99-luci-txpower-filter` drops the bogus `255 dBm (2147483647 mW)` entry that `rpcd-mod-iwinfo` reports for the 6 GHz VIF. Display-only; no RF, regulatory or channel change. |
+| Build recipe | `build/files/` is copied into the image rootfs and `uci-defaults` scripts are marked executable, so the filter is applied on first boot. |
 
 ## Changes in this revision (v27 → v100)
 

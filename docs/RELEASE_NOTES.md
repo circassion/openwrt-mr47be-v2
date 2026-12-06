@@ -18,7 +18,7 @@ Two independent build columns are maintained for this device:
 |---|---|---|
 | Base tree | OpenWrt master | `VIKINGYFY/immortalwrt`, branch `owrt` |
 | Kernel | 6.18.66 | 6.18.60 |
-| Release tag | `v100` | `v37` (and later tags) |
+| Release tag | `v101` (`v100` images remain valid) | `v37` (and later tags) |
 | Character | Closest possible match to upstream master | Newer PPE driver series, more packages, more device support |
 | LuCI | `luci` (master) | `luci` (master) |
 
@@ -129,6 +129,25 @@ without touching the cable:
 | 8 | WAN dead after `sysupgrade` / warm reboot | `init.d stop()` called `revert`; a warm reboot does not reset the die, so the next boot started from a half-configured switch (`WORK_MODE=0x10`, `p1_tx=0`, device unreachable) | `stop()` no longer reverts; the applied state is kept until power-on |
 | 9 | Power LED: green **and** orange lit at the same time | DTS declares `sys_green` (gpio33) and `sys_orange` (gpio34) both `default-state = "on"`, and `/etc/config/system` contains no LED rule, so nothing ever cleared orange | `mr47be_ledd` now drives both: internet reachable → green on / orange off, no internet → orange on / green off. Measured: WAN down → `green=0 orange=1`, WAN up → `green=1 orange=0` |
 
+### v101: LuCI transmit-power display
+
+| # | Symptom | Measured evidence | Fix |
+|---|---|---|---|
+| 10 | The *Maximum transmit power* dropdown shows `255 dBm (2147483647 mW)` | On the 6 GHz VIF (`phy1.1-ap0`), `ubus call iwinfo txpowerlist` returns a single entry `{"dbm": 255, "mw": 2147483647}` while `iwinfo phy1.1-ap0 txpowerlist` (CLI) returns the correct `0…30 dBm` list and `iwinfo … info` reports the real 24 dBm. `rpcd-mod-iwinfo` converts the driver's `-1` "unknown" sentinel to an unsigned byte (`255`) and overflows the mW conversion to `INT_MAX` | `files/etc/uci-defaults/99-luci-txpower-filter` drops out-of-range `dbm` entries from the dropdown at first boot; idempotent and safe when the LuCI file does not match |
+
+The fix is display-only. Real Tx-Power is unchanged and was measured on hardware:
+**26 dBm (2.4 GHz), 23 dBm (5 GHz), 24 dBm (6 GHz)**. No RF, regulatory, channel
+or country setting is modified; the same filter applies whatever country is
+selected, because it evaluates every list entry at render time and discards any
+`dbm` outside `0…100` (which includes the `255` sentinel).
+
+Hardware verification of the patched file:
+
+```
+original 86683 bytes  sha256 9abe152df4e5ca14bbf15fe3a2bb8b10dcf6c04c694ad34de62530f2ffb9ddf6
+patched  86707 bytes  sha256 96d27a62f75ecbcaa26f6c041e0a13c8f7c8cd0a8e3abc13c492886d227d9fcd
+```
+
 ---
 
 ## 5. Installation
@@ -200,15 +219,22 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
   PAS authentication step (`-22 / EINVAL`). The failure happens before any
   packet is transmitted, which is why the symptom is identical on all bands
   and cannot be tuned away in user space.
-* **"255 dBm" in the LuCI wireless overview.** This is the unsigned sentinel
-  printed when no signal value is available (no associated client); the real
-  value appears as soon as a client is associated (`iw … station dump`).
+* **"255 dBm" in the LuCI wireless overview (fixed in v101).** Earlier
+  images showed `255 dBm (2147483647 mW)` in the *Maximum transmit power*
+  dropdown. This was not a signal or RF value: `rpcd-mod-iwinfo` returned the
+  driver's `-1` "unknown" sentinel for the 6 GHz VIF and it was printed as an
+  unsigned byte. v101 filters that entry out of the dropdown; the interface
+  still reports the correct real Tx-Power (24 dBm on 6 GHz).
 * **Boot time.** The first boot runs the board detection and network defaults,
   so interfaces appear a few seconds after the kernel is up.
 
 ---
 
 ## 8. Files in a release
+
+> **v101 is a build-recipe tag.** No prebuilt images are attached to it.
+> Building from the tag with `./build/build.sh` produces the files below,
+> including the LuCI txpower fix.
 
 | File | Purpose |
 |---|---|

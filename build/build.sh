@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Reproducible build for the Mercusys MR47BE V2 (IPQ5332) OpenWrt port.
-# The v100 release was built from OpenWrt SNAPSHOT commit 83384b8 with the
-# patches in ./patches. The kernel version is part of those patches:
+# The v100 and v101 releases are built from OpenWrt SNAPSHOT commit 83384b8
+# with the patches in ./patches. The kernel version is part of those patches:
 # 0003-target-generic.patch raises target/linux/generic/kernel-6.18 from
 # 6.18.62 to 6.18.66 and carries the matching kernel.org checksum.
 #
@@ -17,8 +17,8 @@ BASE_COMMIT="83384b861ffbafe757c803e654e89b8e0ab2dbd0"
 OPENWRT_REPO="${OPENWRT_REPO:-https://github.com/openwrt/openwrt.git}"
 WORK="${WORK:-$PWD/openwrt-mr47be-v100}"
 JOBS="${JOBS:-$(nproc)}"
-# Firmware identity: the release tag is v100, but the firmware itself must not
-# invent a version number.  DISTRIB_DESCRIPTION is therefore "<DIST> <CODE>",
+# Firmware identity: release tags are v100/v101, but the firmware itself must
+# not invent a version number.  DISTRIB_DESCRIPTION is therefore "<DIST> <CODE>",
 # i.e. "OpenWrt mr47be-v2" (see the template patch below).
 VERSION_NUMBER="${VERSION_NUMBER:-}"
 VERSION_CODE="${VERSION_CODE:-mr47be-v2}"
