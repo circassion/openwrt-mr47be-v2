@@ -80,6 +80,13 @@ log "Applying configuration seed"
 cp "$HERE/config.seed" .config
 make defconfig
 
+log "Installing custom files overlay"
+if [ -d "$HERE/files" ]; then
+	mkdir -p "$WORK/files"
+	cp -a "$HERE/files/." "$WORK/files/"
+	find "$WORK/files/etc/uci-defaults" -type f -exec chmod 0755 {} + 2>/dev/null || true
+fi
+
 log "Vendor Wi-Fi firmware"
 if [ -n "${ATH12K_FW_DIR:-}" ]; then
 	"$HERE/scripts/fetch-firmware.sh" "$ATH12K_FW_DIR" \

@@ -1,5 +1,6 @@
 * text=auto
 *.sh text eol=lf
+build/files/** text eol=lf
 *.patch text eol=lf
 *.md text eol=lf
 config.seed text eol=lf

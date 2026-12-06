@@ -1,0 +1,29 @@
+#!/bin/sh
+# LuCI "Maximum transmit power" display fix.
+#
+# rpcd-mod-iwinfo reports dbm = -1 for the ath12k 6 GHz VIF (phyX.Y-ap0).
+# The value is printed as an unsigned byte (255) and the mW conversion
+# overflows to 2147483647 (INT_MAX), so LuCI lists
+# "255 dBm (2147483647 mW)" in the Maximum transmit power dropdown.
+#
+# This script removes out-of-range dbm entries from that dropdown. It is
+# display-only: no RF, regulatory, channel or txpower setting changes.
+# Idempotent; on an unexpected LuCI layout it exits without touching anything.
+
+F=/www/luci-static/resources/view/network/wireless.js
+GUARD='if(p.dbm>=0&&p.dbm<=100)this.value(p.dbm,'
+TARGET='this.value(p.dbm,'
+
+[ -f "$F" ] || exit 0
+grep -qF "$GUARD" "$F" && exit 0
+[ "$(grep -cF "$TARGET" "$F")" = "1" ] || exit 0
+
+cp -f "$F" /root/wireless.js.orig 2>/dev/null
+sed -i "s#this\.value(p\.dbm,#if(p.dbm>=0\&\&p.dbm<=100)this.value(p.dbm,#" "$F"
+
+if ! grep -qF "$GUARD" "$F"; then
+    cp -f /root/wireless.js.orig "$F"
+    exit 1
+fi
+
+exit 0

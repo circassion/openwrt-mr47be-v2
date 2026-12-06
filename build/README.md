@@ -40,6 +40,13 @@ MR47BE port setup, Wi-Fi 2.4/5/6 GHz and SSH.
 - **Extra LuCI apps:** `luci-app-mr47be-boot` (stock ⇄ OpenWrt boot
   selector), `luci-app-sqm`, `luci-app-upnp` + `miniupnpd-nftables`,
   `luci-app-wol`, `luci-app-vantage` and `luci-theme-vantage`.
+- **LuCI txpower display fix.** On the 6 GHz VIF, `rpcd-mod-iwinfo` can
+  return a bogus `255 dBm (2147483647 mW)` entry, which LuCI shows in the
+  *Maximum transmit power* dropdown. The image ships
+  `files/etc/uci-defaults/99-luci-txpower-filter`, which filters that one
+  invalid entry out of the list. This is display-only: the real Tx-Power is
+  24 dBm (6 GHz), 23 dBm (5 GHz) and 26 dBm (2.4 GHz). No RF, regulatory or
+  channel setting is changed.
 
 ## Changes in this revision (v27 → v100)
 
