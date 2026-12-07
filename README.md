@@ -16,7 +16,7 @@ v100 and v101
 |---|---|---|---|---|---|
 | 2.4 GHz | `MercuWRT_2G` | 5 | 40 MHz | (v100/101) on, 12345678 | (v102) disabled, no key | 
 | 5 GHz | `MercuWRT_5G` | 48 | 80 MHz | (v100/101) on, 12345678 | (v102) disabled, no key | 
-| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz | (v100/101) ond, 12345678 | (v102) disabled, no key |
+| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz | (v100/101) on, 12345678 | (v102) disabled, no key |
 
 The radios are defined but **disabled**, exactly like stock OpenWrt. Open
 **Network → Wireless**, enable the band, choose WPA3-SAE and set your own key.
