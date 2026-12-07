@@ -35,7 +35,7 @@ in a single image.
 |---|---|---|
 | ✅ | WAN (DHCP client, Internet) | 2.5 GbE via QCA8084 SerDes → PCS0 → UNIPHY1 |
 | ✅ | LAN 1/2/3 | 2.5 GbE copper, switch mode |
-| ✅ | LuCI web UI | `http://192.168.5.1` (LAN) |
+| ✅ | LuCI web UI | `http://192.168.1.1` (LAN) |
 | ✅ | SSH | dropbear, key/password |
 | ✅ | Wi-Fi 6 GHz | QCN6274, up to 2401.9 Mbit/s measured |
 | ✅ | Wi-Fi 5 GHz | QCN6274 |

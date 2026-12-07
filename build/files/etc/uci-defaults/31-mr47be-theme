@@ -1,0 +1,11 @@
+#!/bin/sh
+# Public image default: keep the standard LuCI theme (bootstrap) even though
+# luci-theme-vantage is installed. On a fresh install the vantage uci-defaults
+# script (30_luci-theme-vantage) selects itself; this runs after it and puts
+# the standard theme back. On sysupgrade (PKG_UPGRADE=1) nothing is touched,
+# so an administrator who picked Vantage keeps it.
+[ "$PKG_UPGRADE" = 1 ] && exit 0
+[ "$(uci -q get luci.main.mediaurlbase)" = "/luci-static/vantage" ] || exit 0
+uci -q set luci.main.mediaurlbase=/luci-static/bootstrap
+uci -q commit luci
+exit 0

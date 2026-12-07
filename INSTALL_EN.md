@@ -83,7 +83,7 @@ Sometimes the PC does not get an IP automatically and the page will not open. Se
 | When | Your PC's IP | Subnet mask |
 |---|---|---|
 | Stock UI (`192.168.1.1`) does not open | `192.168.1.10` | `255.255.255.0` |
-| OpenWrt (`192.168.5.1`) does not open | `192.168.5.10` | `255.255.255.0` |
+| OpenWrt (`192.168.1.1`) does not open | `192.168.1.10` | `255.255.255.0` |
 
 **On Windows:** Settings → Network & Internet → Ethernet → IP assignment → Edit → Manual → IPv4 on → enter the values above → Save.
 
@@ -109,7 +109,7 @@ Sometimes the PC does not get an IP automatically and the page will not open. Se
 
 ## 7️⃣ Log into OpenWrt
 
-**Step 1.** Go to **http://192.168.5.1**
+**Step 1.** Go to **http://192.168.1.1**
 
 **Step 2.** Username: **`root`**
 
@@ -125,29 +125,31 @@ Sometimes the PC does not get an IP automatically and the page will not open. Se
 ## 8️⃣ 🔒 First thing: change the passwords
 
 > [!CAUTION]
-> OpenWrt has **no root password** at first and the Wi-Fi password is **`12345678`**. This password is public. Change both now.
+> OpenWrt has **no root password** at first: set one now. The image ships **no Wi-Fi password** — the radios start disabled, so nothing is broadcast until you enable them.
 
 | What | Where |
 |---|---|
 | 🔑 Router password | **System → Administration → Router Password** |
-| 📶 Wi-Fi password | **Network → Wireless → Edit → Wireless Security → Key** |
-
-Change the Wi-Fi password for **all 3 networks** (2G, 5G, 6G).
+| 📶 Wi-Fi | **Network → Wireless → Edit → Enable, set WPA3-SAE and your own key** |
 
 ---
 
 ## 9️⃣ Wi-Fi networks
 
-Three networks are ready out of the box:
+Three networks are **defined but disabled** out of the box:
 
-| Network (SSID) | Password | Best for |
+| Network (SSID) | State | Best for |
 |---|---|---|
-| `MercuWRT_2G` | `12345678` | Old devices / longest range |
-| `MercuWRT_5G` | `12345678` | **Daily use (recommended)** |
-| `MercuWRT_6G` | `12345678` | New phones and laptops, fastest |
+| `MercuWRT_2G` | disabled, no key | Old devices / longest range |
+| `MercuWRT_5G` | disabled, no key | **Daily use (recommended)** |
+| `MercuWRT_6G` | disabled, no key | New phones and laptops, fastest |
+
+Tick **Enable** on the band you want, choose **WPA3-SAE**, type your own key and
+press **Save & Apply**. The country code is preset to `BR`, the value this build
+was tested with; set your own country before enabling the radios.
 
 > [!NOTE]
-> Security is **WPA3**. If a very old device cannot connect, try `MercuWRT_2G` or switch that network to WPA2 in LuCI.
+> If a very old device cannot connect, use WPA2 on `MercuWRT_2G`.
 
 ---
 
@@ -192,7 +194,7 @@ While the router is **running OpenWrt**:
 |---|---|---|
 | Upload fails | Wrong file | Use the correct `...transition.bin`, check SHA-256 |
 | Still boots stock after upload | Upload incomplete | Repeat the upload |
-| `192.168.5.1` does not open | Network still starting | Wait 5 min, move cable to LAN3, set the IP from section 5 |
+| `192.168.1.1` does not open | Network still starting | Wait 5 min, move cable to LAN3, set the IP from section 5 |
 | Cable plugged, no IP | Port not up yet | Wait 2 min, use **LAN2** |
 | Wi-Fi has no internet | WAN cable not plugged | Plug the internet cable into WAN |
 | 2.4G Wi-Fi does not connect | Rare / client issue | Use **5G or 6G** |
@@ -238,7 +240,7 @@ Yes. Since v11, LuCI → System → Backup / Flash Firmware works with the `...-
 - [ ] `192.168.1.1` opened and logged in
 - [ ] `...transition.bin` uploaded
 - [ ] Router rebooted, waited 5 minutes
-- [ ] `192.168.5.1` opened
+- [ ] `192.168.1.1` opened
 - [ ] **root password changed**
 - [ ] **Wi-Fi passwords changed**
 - [ ] WAN cable plugged, internet works

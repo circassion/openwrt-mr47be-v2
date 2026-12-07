@@ -192,8 +192,8 @@ bootipq
 ## 6️⃣ OpenWrt'yi UART/TFTP ile yeniden yazmak
 
 ```
-setenv ipaddr 192.168.5.1
-setenv serverip 192.168.5.10
+setenv ipaddr 192.168.1.1
+setenv serverip 192.168.1.10
 setenv netmask 255.255.255.0
 tftpboot 0x46000000 factory.ubi
 nand erase 0x4040000 0x34c0000
@@ -206,7 +206,7 @@ bootipq
 > [!CAUTION]
 > `nand erase` ve `nand write` adresleri **yanlış yazılırsa stok bölümü silinir**. Komutları kopyalarken adresleri tek tek kontrol et. Stok bölüm `0x4040000`'dan **önce** başlar, ona dokunma.
 
-`factory.ubi` = 22.413.312 B, `UBI#` ile başlar. Bilgisayara statik `192.168.5.10/24` ver.
+`factory.ubi` = 22.413.312 B, `UBI#` ile başlar. Bilgisayara statik `192.168.1.10/24` ver.
 
 ---
 

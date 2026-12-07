@@ -5,6 +5,17 @@
 
 ---
 
+## 0. v102 in one paragraph
+
+v102 changes three defaults and nothing else in the networking code: the LAN
+address is the OpenWrt standard **`192.168.1.1/24`** (v101 used `192.168.5.1`),
+the Wi-Fi radios ship **disabled with no key** (v101 shipped a fixed
+`12345678`), and the default LuCI theme is **bootstrap** again (Vantage remains
+installed). Tested on hardware: WAN DHCP, LAN, SSH, radio bring-up after
+enabling, `sysupgrade` keeps the configuration.
+
+---
+
 ## 1. About this release
 
 This release is a complete, from-scratch port of the Mercusys MR47BE V2 to modern
@@ -18,7 +29,7 @@ Two independent build columns are maintained for this device:
 |---|---|---|
 | Base tree | OpenWrt master | `VIKINGYFY/immortalwrt`, branch `owrt` |
 | Kernel | 6.18.66 | 6.18.60 |
-| Release tag | `v101` (`v100` images remain valid) | `v37` (and later tags) |
+| Release tag | `v102` (`v100` / `v101` images remain valid) | `v37` (and later tags) |
 | Character | Closest possible match to upstream master | Newer PPE driver series, more packages, more device support |
 | LuCI | `luci` (master) | `luci` (master) |
 
@@ -35,7 +46,7 @@ in a single image.
 |---|---|---|
 | ✅ | WAN (DHCP client, Internet) | 2.5 GbE via QCA8084 SerDes → PCS0 → UNIPHY1 |
 | ✅ | LAN 1/2/3 | 2.5 GbE copper, switch mode |
-| ✅ | LuCI web UI | `http://192.168.5.1` (LAN) |
+| ✅ | LuCI web UI | `http://192.168.1.1` (LAN) |
 | ✅ | SSH | dropbear, key/password |
 | ✅ | Wi-Fi 6 GHz | QCN6274, up to 2401.9 Mbit/s measured |
 | ✅ | Wi-Fi 5 GHz | QCN6274 |
@@ -263,3 +274,9 @@ AmneziaWG/SQM/UPnP/WoL packages installed and `modprobe amneziawg` OK.
   upstream kernel plus the MR47BE port patches in this repository.
 * Wi-Fi regulatory data and calibration are shipped with the ath12k firmware
   packages.
+
+---
+
+*OpenWrt* is a registered trademark owned by Software Freedom Conservancy (SFC).
+This is an unofficial community build, not affiliated with or endorsed by the
+OpenWrt project.

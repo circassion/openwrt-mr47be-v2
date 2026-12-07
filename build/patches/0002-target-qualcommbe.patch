@@ -6031,10 +6031,10 @@ index 0000000..6a16c9d
 +exit 0
 diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/02_network b/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/02_network
 new file mode 100644
-index 0000000..9d132cc
+index 0000000..3021bfc
 --- /dev/null
 +++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/02_network
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,65 @@
 +#
 +# Copyright (c) 2015 The Linux Foundation. All rights reserved.
 +# Copyright (c) 2011-2015 OpenWrt.org
@@ -6068,11 +6068,10 @@ index 0000000..9d132cc
 +		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
 +		;;
 +	mercusys,mr47be-v2)
-+		# Default LAN 192.168.5.1/24 to avoid clashing with upstream
-+		# routers that use 192.168.1.1.
-+		ucidef_set_interface "lan" device "lan" protocol static \
-+			ipaddr "192.168.5.1" netmask "255.255.255.0"
-+		ucidef_set_interface "wan" device "wan" protocol dhcp
++		# OpenWrt default LAN (192.168.1.1/24). Do not invent a device-specific
++		# default; users and documentation expect the standard address.
++		ucidef_set_interface_lan "lan"
++		ucidef_set_interface_wan "wan"
 +		# ART 0x0 is empty on this device (ff:ff:..); the real MAC is in tp_data UBIFS.
 +		# If invalid, do not write; 98-mr47be-mac fills it from tp_data.
 +		wan_mac=$(mtd_get_mac_binary "0:art" 0x0 2>/dev/null)
@@ -6599,38 +6598,6 @@ index 0000000..fc041a7
 +fi
 +
 +exit 0
-diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/95-mr47be-lan-ip b/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/95-mr47be-lan-ip
-new file mode 100644
-index 0000000..1e5ccbe
---- /dev/null
-+++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/95-mr47be-lan-ip
-@@ -0,0 +1,26 @@
-+#!/bin/sh
-+# Use 192.168.5.1/24 as the default MR47BE LAN address to avoid clashing with
-+# upstream routers that use 192.168.1.1. Only changes the factory default
-+# (192.168.1.1) or an empty value; a user-set custom IP is left untouched.
-+# On initramfs (RAM) boot /etc/config is regenerated on every boot, so this
-+# script ships with the persistent image.
-+[ -f /etc/config/network ] || exit 0
-+
-+cur="$(uci -q get network.lan.ipaddr)"
-+base="${cur%%/*}"
-+
-+[ -z "$base" ] || [ "$base" = "192.168.1.1" ] || exit 0
-+
-+uci set network.lan.proto='static'
-+uci set network.lan.ipaddr='192.168.5.1'
-+uci set network.lan.netmask='255.255.255.0'
-+uci commit network
-+
-+# The DHCP pool is computed from the LAN address; update the base if present.
-+if [ -n "$(uci -q get dhcp.lan)" ]; then
-+	uci set dhcp.lan.start='100'
-+	uci set dhcp.lan.limit='150'
-+	uci commit dhcp
-+fi
-+
-+exit 0
 diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/96-mr47be-wan-fix b/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/96-mr47be-wan-fix
 new file mode 100644
 index 0000000..927b88a
@@ -6695,14 +6662,15 @@ index 0000000..927b88a
 +exit 0
 diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/96-mr47be-wireless b/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/96-mr47be-wireless
 new file mode 100644
-index 0000000..c4d3548
+index 0000000..d57bf08
 --- /dev/null
 +++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/96-mr47be-wireless
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,10 @@
 +#!/bin/sh
 +# On first boot apply defaults to the present radios (MercuWRT_2G/_5G/_6G,
-+# WPA3, channels 5/48/49, 40/80/160 MHz, country BR). For phys that probe late,
-+# /etc/hotplug.d/ieee80211/50-mr47be-wifi-defaults takes over.
++# channels 5/48/49, 40/80/160 MHz, country BR). Radios are left disabled,
++# like stock OpenWrt; the user sets SSID + key on first login. For phys that
++# probe late, /etc/hotplug.d/ieee80211/50-mr47be-wifi-defaults takes over.
 +. /lib/mr47be-wifi-defaults.sh
 +
 +mr47be_apply_wifi_defaults || exit 0
@@ -6926,10 +6894,10 @@ index 0000000..ceab8a0
 +exit 0
 diff --git a/target/linux/qualcommbe/ipq53xx/base-files/lib/mr47be-wifi-defaults.sh b/target/linux/qualcommbe/ipq53xx/base-files/lib/mr47be-wifi-defaults.sh
 new file mode 100644
-index 0000000..281dcb1
+index 0000000..36c2fb2
 --- /dev/null
 +++ b/target/linux/qualcommbe/ipq53xx/base-files/lib/mr47be-wifi-defaults.sh
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,90 @@
 +#!/bin/sh
 +# MR47BE V2 default wireless settings.
 +#
@@ -7001,10 +6969,13 @@ index 0000000..281dcb1
 +		mr47be_wifi_set "$iface" network 'lan'
 +		mr47be_wifi_set "$iface" mode 'ap'
 +		mr47be_wifi_set "$iface" ssid "$ssid"
-+		mr47be_wifi_set "$iface" encryption 'sae'
-+		mr47be_wifi_set "$iface" key '12345678'
++		# OpenWrt default: the radios are described but stay disabled.
++		# A fixed, publicly known key must never ship in an image; the user
++		# sets SSID and key on first login (LuCI -> Wireless).
++		uci -q delete "wireless.$iface.key"
++		mr47be_wifi_set "$iface" encryption 'none'
 +		mr47be_wifi_set "$iface" ieee80211w '2'
-+		mr47be_wifi_set "$iface" disabled '0'
++		mr47be_wifi_set "$iface" disabled '1'
 +
 +		# Mark this radio as configured; do not re-apply defaults on later boots.
 +		uci -q set "wireless.$dev.mr47be_defaults=1"

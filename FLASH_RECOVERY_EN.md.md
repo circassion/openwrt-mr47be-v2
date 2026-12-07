@@ -34,17 +34,17 @@ Verify: `certutil -hashfile <file> SHA256`
 3. Confirm the stock version is **1.1.11**.
 4. **System → Firmware Upgrade → Local Upgrade** → `transition_..._FINAL_v100.bin` → **Upgrade**.
 5. The bar runs 1–2 min, the router reboots on its own. Then wait 3–5 min.
-6. **http://192.168.5.1** → user `root`, **empty** password.
+6. **http://192.168.1.1** → user `root`, **empty** password.
 7. If OpenWrt boots but the next reboot returns to stock, make it permanent:
    `fw_setenv tp_boot_idx 1` → `reboot`
-8. First actions: set a root password, change the `MercuWRT_2G/5G/6G` keys (`12345678`), set your country code.
+8. First actions: set a root password, enable the Wi-Fi band you need and set your own key, set your country code.
 
 ## 3. Updating OpenWrt (v11…v99 → v100)
 LuCI → **System → Backup / Flash Firmware → Flash new firmware image** → `...squashfs-sysupgrade.bin`.
 "Keep settings" may stay checked. From very old builds (v10/v13) do a clean install.
 
-    scp openwrt-...-squashfs-sysupgrade.bin root@192.168.5.1:/tmp/
-    ssh root@192.168.5.1
+    scp openwrt-...-squashfs-sysupgrade.bin root@192.168.1.1:/tmp/
+    ssh root@192.168.1.1
     sysupgrade -v /tmp/openwrt-...-squashfs-sysupgrade.bin    # keep settings
     sysupgrade -n /tmp/openwrt-...-squashfs-sysupgrade.bin    # clean install
 
@@ -92,15 +92,15 @@ PC: 192.168.1.2 → browse 192.168.1.1
 RAM boot test (temporary):
     tftpboot 0x46000000 openwrt-...-initramfs-uImage.itb
     bootm 0x46000000
-RAM-boot IP is 192.168.5.1 → PC 192.168.5.10. Do not use `0x44000000` (collision).
+RAM-boot IP is 192.168.1.1 → PC 192.168.1.10. Do not use `0x44000000` (collision).
 
 ## 7. Troubleshooting
 | Symptom | Fix |
 |---|---|
-| Page won't open / no IP | Static IP on PC: stock 192.168.1.10, OpenWrt 192.168.5.10 / 255.255.255.0 |
+| Page won't open / no IP | Static IP on PC: stock 192.168.1.10, OpenWrt 192.168.1.10 / 255.255.255.0 |
 | Upload rejected | Wrong file or bad download → compare SHA-256 |
 | Boots stock again | In OpenWrt: `fw_setenv tp_boot_idx 1` |
-| SSH "host key changed" | `ssh-keygen -R 192.168.5.1` |
+| SSH "host key changed" | `ssh-keygen -R 192.168.1.1` |
 | LuCI "Sysupgrade is not supported" | Use `sysupgrade.bin`, or SSH `sysupgrade -n` |
 | 2.4 GHz missing, unstable link | Cool the router down, retest 2–3 cold boots |
 | Won't boot at all | Section 5 (reset + power) → then Section 6 (UART) |

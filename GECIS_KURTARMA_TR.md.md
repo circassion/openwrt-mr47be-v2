@@ -34,17 +34,17 @@ Kontrol: `certutil -hashfile <dosya> SHA256`
 3. Sürümün **1.1.11** olduğunu doğrulayın.
 4. **System → Firmware Upgrade → Yerel Yükseltme** → `transition_..._FINAL_v100.bin` → **Upgrade**.
 5. Çubuk 1–2 dk ilerler, cihaz kendi yeniden başlar. Sonra 3–5 dk bekleyin.
-6. **http://192.168.5.1** → kullanıcı `root`, parola **boş**.
+6. **http://192.168.1.1** → kullanıcı `root`, parola **boş**.
 7. OpenWrt açılıyor ama sonraki yeniden başlatmada stoka dönüyorsa kalıcı yapın:
    `fw_setenv tp_boot_idx 1` → `reboot`
-8. İlk işler: root parolası koyun, `MercuWRT_2G/5G/6G` şifrelerini (`12345678`) değiştirin, ülke kodunu seçin.
+8. İlk işler: root parolası koyun, ihtiyacınız olan Wi-Fi bandını açıp kendi şifrenizi girin, ülke kodunu seçin.
 
 ## 3. OpenWrt güncelleme (v11…v99 → v100)
 LuCI → **System → Backup / Flash Firmware → Flash new firmware image** → `...squashfs-sysupgrade.bin`.
 "Ayarları koru" işaretli kalabilir. Çok eski sürümlerden (v10/v13) temiz kurulum önerilir.
 
-    scp openwrt-...-squashfs-sysupgrade.bin root@192.168.5.1:/tmp/
-    ssh root@192.168.5.1
+    scp openwrt-...-squashfs-sysupgrade.bin root@192.168.1.1:/tmp/
+    ssh root@192.168.1.1
     sysupgrade -v /tmp/openwrt-...-squashfs-sysupgrade.bin    # ayarları korur
     sysupgrade -n /tmp/openwrt-...-squashfs-sysupgrade.bin    # temiz kurulum
 
@@ -92,15 +92,15 @@ PC: 192.168.1.2 → tarayıcı 192.168.1.1
 RAM'den test (kalıcı değil):
     tftpboot 0x46000000 openwrt-...-initramfs-uImage.itb
     bootm 0x46000000
-RAM boot IP'si 192.168.5.1 → PC 192.168.5.10. `0x44000000` kullanmayın (çakışıyor).
+RAM boot IP'si 192.168.1.1 → PC 192.168.1.10. `0x44000000` kullanmayın (çakışıyor).
 
 ## 7. Sorun giderme
 | Belirti | Çözüm |
 |---|---|
-| Sayfa açılmıyor / IP yok | PC'ye sabit IP: stok için 192.168.1.10, OpenWrt için 192.168.5.10 / 255.255.255.0 |
+| Sayfa açılmıyor / IP yok | PC'ye sabit IP: stok için 192.168.1.10, OpenWrt için 192.168.1.10 / 255.255.255.0 |
 | Dosya yüklenmiyor | Yanlış dosya veya bozuk indirme → SHA-256 karşılaştırın |
 | Yine stok açılıyor | OpenWrt'de `fw_setenv tp_boot_idx 1` |
-| SSH "host key changed" | `ssh-keygen -R 192.168.5.1` |
+| SSH "host key changed" | `ssh-keygen -R 192.168.1.1` |
 | LuCI "Sysupgrade is not supported" | `sysupgrade.bin` kullanın veya SSH'den `sysupgrade -n` |
 | 2.4 GHz gelmiyor, link kararsız | Cihazı soğutun, 2–3 soğuk başlatma ile tekrar deneyin |
 | Hiç açılmıyor | Bölüm 5 (reset + güç) → olmazsa Bölüm 6 (UART) |

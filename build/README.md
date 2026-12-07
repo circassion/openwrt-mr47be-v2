@@ -1,4 +1,4 @@
-# Reproducible build — MR47BE V2 (v100 / v101)
+# Reproducible build — MR47BE V2 (v100 / v101 / v102)
 
 This directory contains the recipe and the device-specific changes needed to
 rebuild the OpenWrt image for the **Mercusys MR47BE V2** (Qualcomm IPQ5332,
@@ -47,6 +47,14 @@ MR47BE port setup, Wi-Fi 2.4/5/6 GHz and SSH.
   invalid entry out of the list. This is display-only: the real Tx-Power is
   24 dBm (6 GHz), 23 dBm (5 GHz) and 26 dBm (2.4 GHz). No RF, regulatory or
   channel setting is changed.
+
+## Changes in this revision (v101 → v102)
+
+| Area | Change |
+|---|---|
+| Default LAN address | **`192.168.1.1/24`**, the OpenWrt default. `board.d/02_network` now calls `ucidef_set_interface_lan "lan"` / `ucidef_set_interface_wan "wan"`; the `95-mr47be-lan-ip` uci-defaults script that forced `192.168.5.1` was removed. |
+| Wi-Fi defaults | `MercuWRT_2G/_5G/_6G` are still defined, but the radios are **disabled** and carry **no key** (`mr47be-wifi-defaults.sh`). Stock OpenWrt behaviour; the user enables a band and sets a key. The fixed `12345678` key is gone. |
+| LuCI default theme | `build/files/etc/uci-defaults/31-mr47be-theme` puts the default back to `bootstrap` after the Vantage script runs. A user who selected Vantage keeps it across sysupgrade (`PKG_UPGRADE=1` is skipped). |
 
 ## Changes in this revision (v100 → v101)
 

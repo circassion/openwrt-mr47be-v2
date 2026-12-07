@@ -12,11 +12,15 @@
 
 <img width="1902" height="861" alt="resim" src="https://github.com/user-attachments/assets/c1f8f0a2-b4aa-4d5d-9541-32a22f21b0e1" />
 
-| Band | SSID | Channel | Channel width | Key |
+| Band | SSID | Channel | Channel width | State |
 |---|---|---|---|---|
-| 2.4 GHz | `MercuWRT_2G` | 5 | 40 MHz | `12345678` |
-| 5 GHz | `MercuWRT_5G` | 48 | 80 MHz | `12345678` |
-| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz | `12345678` |
+| 2.4 GHz | `MercuWRT_2G` | 5 | 40 MHz | disabled, no key |
+| 5 GHz | `MercuWRT_5G` | 48 | 80 MHz | disabled, no key |
+| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz | disabled, no key |
+
+The radios are defined but **disabled**, exactly like stock OpenWrt. Open
+**Network → Wireless**, enable the band, choose WPA3-SAE and set your own key.
+The image ships **no preset Wi-Fi password** and no fixed key in the source.
 
 
 🎯  Current Status 
@@ -127,10 +131,14 @@ The IPQ5332 CPU lacks 4x 2.5G MACs required for QCA8084 (which would provide 10 
 
 ```
 
-#### 🌐 RAM Boot / UART Initial IP Warning
-When booting the image via RAM (TFTP/UART), the default IP is `192.168.1.1`. To prevent subnet conflicts with your existing local network, **the initial boot IP has been remapped to `192.168.5.1/24`**.
-1.  **During Boot:** You must manually assign the static IP `192.168.5.2/24` to your PC's NIC to access the router's web interface/SSH.
-2.  **Post-Boot Cleanup:** Once the router fully boots and you configure your normal WAN/LAN settings, **you MUST remove the static IP assignment from your PC's network adapter** and revert to DHCP. Failing to do so will result in false "no IP / no internet" symptoms on your PC.
+#### 🌐 LAN address
+The image uses the **standard OpenWrt LAN address, `192.168.1.1/24`**, for the
+normal NAND boot and for the RAM (TFTP/UART) boot. There is no device-specific
+remap any more: v101 used `192.168.5.1`, v102 and later use `192.168.1.1`.
+1.  **During boot:** the router answers on `192.168.1.1`. If your PC does not get
+    a DHCP lease, set a static `192.168.1.2/24` on its NIC.
+2.  **Afterwards:** remove that static address and go back to DHCP, otherwise
+    you will see false "no IP / no internet" symptoms on your PC.
 
 ```
 
@@ -140,7 +148,7 @@ WAN (DHCP + Internet) —  successful
 LAN1 (Ethernet) — SSH + ping accessible
 LAN2 (Ethernet) — SSH + ping accessible
 LAN3 (Ethernet) — SSH + ping accessible
-LuCI (Web UI) — http://192.168.5.1
+LuCI (Web UI) — http://192.168.1.1
 PCIe — QCN6274 Wi-Fi 7 chip detected (17cb:1109)
 SOC - 2.4GHz 
 LEDs POWER — ( Red/Orange/ Green)
@@ -175,7 +183,7 @@ LEDs(Ethernet) — LAN3
 ⚠️ Warning: This method is temporary. The device will revert to stock firmware after reboot. Permanent flashing is not recommended yet.
 
 Download this image: openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-initramfs-uImage.itb
-Set your PC IP to 192.168.5.10 and start a TFTP server. Place the image in the TFTP root directory.
+Set your PC IP to 192.168.1.10 and start a TFTP server. Place the image in the TFTP root directory.
 Connect to the device via UART (115200 8N1) and stop autoboot in U-Boot.
 Run the following commands:
 ```
@@ -203,8 +211,8 @@ Uploaded to GitHub Releases
 ⚠️  WARNING :  / Temporary.  Permanent flashing not recommended 
 ## 🚀 Quick start (UART → TFTP → RAM boot)
 ```Download the Image /  → Releases
-setenv serverip 192.168.5.10
-setenv ipaddr 192.168.5.1
+setenv serverip 192.168.1.10
+setenv ipaddr 192.168.1.1
 U-Boot> tftpboot 0x46000000 openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-initramfs-uImage.itb
 U-Boot> bootm 0x46000000
 
@@ -265,6 +273,33 @@ cd openwrt-mr47be-v2
 
 Vendor Wi-Fi firmware and the stock 1.1.11 transition payload are not
 distributed; see [build/README.md](build/README.md) for details.
+
+---
+
+## 🔁 Changes in v102
+
+| Area | v101 | v102 |
+|---|---|---|
+| Default LAN | `192.168.5.1/24` | **`192.168.1.1/24`** (OpenWrt default) |
+| Wi-Fi on first boot | on, WPA3, shared key `12345678` | **off, no key**; enable the band and set your own key |
+| LuCI default theme | Vantage | **bootstrap** (Vantage stays installed and selectable) |
+
+The default LAN address is now the OpenWrt standard. The `95-mr47be-lan-ip`
+uci-defaults script that forced `192.168.5.1` was removed, and
+`board.d/02_network` uses `ucidef_set_interface_lan "lan"`, so
+`config_generate` supplies `192.168.1.1`.
+
+A fixed, publicly known Wi-Fi key must not ship in a downloadable image, so the
+radios are now defined but disabled. Enabling a radio without setting a key
+would create an open network; LuCI asks for the key when you enable it.
+
+---
+
+## ⚖️ Trademark notice
+
+This is an unofficial community build and is **not affiliated with, produced by
+or endorsed by the OpenWrt project**. *OpenWrt* is a registered trademark owned
+by Software Freedom Conservancy (SFC).
 
 ---
 

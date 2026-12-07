@@ -83,7 +83,7 @@ Bazen bilgisayar router'dan otomatik IP alamaz ve sayfa açılmaz. Çözüm: IP'
 | Ne zaman | Bilgisayarın IP'si | Alt ağ maskesi |
 |---|---|---|
 | Stok arayüz (`192.168.1.1`) açılmıyorsa | `192.168.1.10` | `255.255.255.0` |
-| OpenWrt (`192.168.5.1`) açılmıyorsa | `192.168.5.10` | `255.255.255.0` |
+| OpenWrt (`192.168.1.1`) açılmıyorsa | `192.168.1.10` | `255.255.255.0` |
 
 **Windows'ta:** Ayarlar → Ağ ve İnternet → Ethernet → IP atama → Düzenle → Elle → IPv4 açık → yukarıdaki değerleri yaz → Kaydet.
 
@@ -109,7 +109,7 @@ Bazen bilgisayar router'dan otomatik IP alamaz ve sayfa açılmaz. Çözüm: IP'
 
 ## 7️⃣ OpenWrt'ye gir
 
-**Adım 1.** Tarayıcıya yaz: **http://192.168.5.1**
+**Adım 1.** Tarayıcıya yaz: **http://192.168.1.1**
 
 **Adım 2.** Kullanıcı adı: **`root`**
 
@@ -125,29 +125,31 @@ Bazen bilgisayar router'dan otomatik IP alamaz ve sayfa açılmaz. Çözüm: IP'
 ## 8️⃣ 🔒 İlk iş: şifreleri değiştir
 
 > [!CAUTION]
-> OpenWrt'de **root şifresi baştan yoktur** ve Wi-Fi şifresi **`12345678`**'dir. Bu şifre herkese açıktır. İkisini de hemen değiştir.
+> OpenWrt'de **root şifresi baştan yoktur** — hemen bir tane koy. İmajda **Wi-Fi şifresi yoktur**: radyolar kapalı gelir, sen açana kadar hiçbir ağ yayınlanmaz.
 
 | Ne | Nereden |
 |---|---|
 | 🔑 Router şifresi | **System → Administration → Router Password** |
-| 📶 Wi-Fi şifresi | **Network → Wireless → Düzenle → Wireless Security → Key** |
-
-Wi-Fi şifresini **3 ağ için de** (2G, 5G, 6G) değiştir.
+| 📶 Wi-Fi | **Network → Wireless → Düzenle → Enable, WPA3-SAE ve kendi şifren** |
 
 ---
 
 ## 9️⃣ Wi-Fi ağları
 
-Cihaz açıldığında **3 Wi-Fi ağı** hazır gelir:
+**3 Wi-Fi ağı** tanımlıdır ama **kapalı** gelir:
 
-| Ağ adı (SSID) | Şifre | Ne için |
+| Ağ adı (SSID) | Durum | Ne için |
 |---|---|---|
-| `MercuWRT_2G` | `12345678` | Eski cihazlar / en uzak mesafe |
-| `MercuWRT_5G` | `12345678` | **Günlük kullanım (önerilen)** |
-| `MercuWRT_6G` | `12345678` | Yeni telefon ve bilgisayarlar, en hızlı |
+| `MercuWRT_2G` | kapalı, şifresiz | Eski cihazlar / en uzak mesafe |
+| `MercuWRT_5G` | kapalı, şifresiz | **Günlük kullanım (önerilen)** |
+| `MercuWRT_6G` | kapalı, şifresiz | Yeni telefon ve bilgisayarlar, en hızlı |
+
+Kullanmak istediğin bandın **Enable** kutusunu işaretle, **WPA3-SAE** seç, kendi
+şifreni yaz ve **Save & Apply**'a bas. Ülke kodu `BR` (bu derlemenin test
+edildiği değer) olarak gelir; radyoları açmadan önce kendi ülkeni seç.
 
 > [!NOTE]
-> Güvenlik **WPA3**'tür. Çok eski bir cihaz bağlanamazsa `MercuWRT_2G`'yi dene veya LuCI'den o ağı WPA2'ye çevir.
+> Çok eski bir cihaz bağlanamazsa `MercuWRT_2G`'de WPA2 kullan.
 
 ---
 
@@ -192,7 +194,7 @@ Router **OpenWrt çalışırken**:
 |---|---|---|
 | Dosyayı yüklerken hata | Yanlış dosya | Doğru `...transition.bin` dosyasını seç, SHA-256'yı kontrol et |
 | Yükleme bitti ama yine stok açıldı | Yükleme tamamlanmadı | Aynı işlemi tekrar yap |
-| `192.168.5.1` açılmıyor | Ağ henüz hazır değil | 5 dk bekle, kabloyu LAN3'e al, 5. bölümdeki IP'yi ver |
+| `192.168.1.1` açılmıyor | Ağ henüz hazır değil | 5 dk bekle, kabloyu LAN3'e al, 5. bölümdeki IP'yi ver |
 | Kablo takılı ama IP gelmiyor | Port henüz açılmadı | 2 dk bekle, **LAN2** kullan |
 | Wi-Fi'de internet yok | WAN kablosu takılı değil | İnternet kablosunu WAN'a tak |
 | 2.4G Wi-Fi bağlanmıyor | Nadir / istemci sorunu | **5G veya 6G** kullan |
@@ -238,7 +240,7 @@ Evet. v11'den beri LuCI → System → Backup / Flash Firmware, `...-squashfs-sy
 - [ ] `192.168.1.1` açıldı, giriş yapıldı
 - [ ] `...transition.bin` yüklendi
 - [ ] Router yeniden başladı, 5 dakika beklendi
-- [ ] `192.168.5.1` açıldı
+- [ ] `192.168.1.1` açıldı
 - [ ] **root şifresi değiştirildi**
 - [ ] **Wi-Fi şifreleri değiştirildi**
 - [ ] WAN kablosu takıldı, internet geldi

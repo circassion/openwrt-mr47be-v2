@@ -53,8 +53,8 @@ Belgeler **hiç bilmeyen** biri için yazıldı. Her adımda "ne yapacaksın" ve
 2. Bilgisayarı **kablo ile LAN2**'ye bağla. Wi-Fi ile yükleme **yasak**.
 3. `http://192.168.1.1` → **System → Firmware Upgrade** → `...transition.bin` → yükle.
 4. Router kendi kendine yeniden başlar → **3–5 dakika bekle**.
-5. `http://192.168.5.1` → kullanıcı `root`, şifre **boş** → hemen şifre koy.
-6. Wi-Fi şifresi `12345678`'dir → **onu da değiştir**.
+5. `http://192.168.1.1` → kullanıcı `root`, şifre **boş** → hemen şifre koy.
+6. Wi-Fi radyoları kapalı gelir → açtığında **kendi şifreni** koy.
 7. **Stoka dönüş:** OpenWrt çalışırken **reset'e 26 saniye bas** → `192.168.1.1`.
 
 ### 🇬🇧 English
@@ -63,8 +63,8 @@ Belgeler **hiç bilmeyen** biri için yazıldı. Her adımda "ne yapacaksın" ve
 2. Connect by **cable to LAN2**. Flashing over Wi-Fi is **forbidden**.
 3. `http://192.168.1.1` → **System → Firmware Upgrade** → `...transition.bin` → upload.
 4. The router reboots itself → **wait 3–5 minutes**.
-5. `http://192.168.5.1` → user `root`, **empty** password → set one immediately.
-6. Wi-Fi password is `12345678` → **change it too**.
+5. `http://192.168.1.1` → user `root`, **empty** password → set one immediately.
+6. The Wi-Fi radios ship disabled → **set your own key** when you enable them.
 7. **Back to stock:** while OpenWrt runs, **hold reset for 26 seconds** → `192.168.1.1`.
 
 ### 🇷🇺 Русский
@@ -73,8 +73,8 @@ Belgeler **hiç bilmeyen** biri için yazıldı. Her adımda "ne yapacaksın" ve
 2. **Кабель в LAN2**. Прошивка по Wi-Fi **запрещена**.
 3. `http://192.168.1.1` → **System → Firmware Upgrade** → `...transition.bin` → загрузить.
 4. Роутер сам перезагрузится → **подождите 3–5 минут**.
-5. `http://192.168.5.1` → логин `root`, пароль **пустой** → сразу задайте пароль.
-6. Пароль Wi-Fi `12345678` → **смените и его**.
+5. `http://192.168.1.1` → логин `root`, пароль **пустой** → сразу задайте пароль.
+6. Радиомодули Wi-Fi выключены → **задайте свой ключ** при включении.
 7. **Возврат на сток:** при работе OpenWrt **держите reset 26 секунд** → `192.168.1.1`.
 
 ---
