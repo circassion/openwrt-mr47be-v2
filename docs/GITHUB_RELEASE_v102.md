@@ -33,17 +33,25 @@ download, so the radios are now defined but disabled, as in stock OpenWrt.
 |---|---|
 | LAN | `br-lan` `192.168.1.1/24`, DHCP server running |
 | WAN | DHCP client, lease from upstream router, default route, ICMP to 8.8.8.8 OK |
-| Wi-Fi 2.4 / 5 / 6 GHz | radios probe (`phy0`, `phy1`); enabling a band brings the AP interface up |
+| Wi-Fi 2.4 / 5 / 6 GHz | all three brought up: `phy0-ap0` (ch 5, EHT40), `phy1.0-ap0` (ch 48, EHT80), `phy1.1-ap0` (ch 49, EHT160) |
 | Wi-Fi defaults | `MercuWRT_2G/_5G/_6G`, channels 5/48/49, EHT40/EHT80/EHT160, disabled, no key, country `BR` |
 | LuCI | reachable at `http://192.168.1.1`, default theme `bootstrap` |
 | sysupgrade | `-n` install from the previous build, clean boot, configuration regenerated |
+| LuCI txpower | the bogus `255 dBm (2147483647 mW)` entry is gone from *Maximum transmit power*; display-only fix, verified on hardware |
 | Packages | `amneziawg-tools`, `kmod-amneziawg`, `luci-proto-amneziawg`, `sqm-scripts`, `luci-app-sqm`, `miniupnpd-nftables`, `luci-app-upnp`, `etherwake`, `luci-app-wol` all present |
 | AmneziaWG | `modprobe amneziawg` → loads, no error |
-| PPPoE stack | `kmod-pppoe`, `kmod-pppox`, `ppp-mod-pppoe`, `luci-proto-ppp` installed; the PPP path is unchanged from v101 |
+| PPPoE | live session: CHAP auth OK, address + two DNS servers from the ISP, `fw4` MSS clamp installed, ICMP ~47 ms |
 
-**Not re-tested in v102:** a live PPPoE session. The change set does not touch
-the WAN/PPP path, and the WAN side of the test unit runs DHCP behind another
-router, so there was nothing to exercise.
+**PPPoE, tested live.** A session was brought up on the WAN port: CHAP
+authentication succeeded, IPCP assigned an address and two DNS servers, `fw4`
+installed its zone-wan MSS clamp, and echo to `8.8.8.8` ran at 5/5, ~48 ms. A
+controlled `ifdown wan && ifup wan` re-established the session in **25 s**
+(measured), so a reboot is not part of the recovery path.
+
+One caveat worth knowing: killing `pppd` without a clean `PADT` can leave the
+old session held at the ISP side for a few minutes, during which new
+discovery packets get no answer. That looks like "PPPoE broke until reboot".
+Disconnect and reconnect — do not re-dial on top of a half-dead process.
 
 ---
 
@@ -115,9 +123,6 @@ U-Boot> bootm 0x46000000
   this build, so LuCI's port-status widget shows a single `lan` entry. Routing,
   switching and DHCP are unaffected; per-port VLAN/statistics are not available
   from the UI. Upstream submission needs the DSA driver first.
-- **6 GHz txpower in LuCI.** `rpcd-mod-iwinfo` reports a sentinel
-  `255 dBm / 2147483647 mW` for the 6 GHz VIF. The image ships a display filter;
-  the radio itself transmits 24 dBm.
 - **Country code `BR`** is preset to the regulatory domain the build was tested
   with. Change it before enabling the radios if you are elsewhere.
 - **Not upstream.** No official image, no firmware-selector entry, no wiki page.
