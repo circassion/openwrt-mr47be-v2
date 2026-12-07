@@ -9,14 +9,14 @@
 
 ---
         MERCUSYS MR47BE V2 (2.4 GHz - 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
-
+v100 and v101
 <img width="1902" height="861" alt="resim" src="https://github.com/user-attachments/assets/c1f8f0a2-b4aa-4d5d-9541-32a22f21b0e1" />
 
-| Band | SSID | Channel | Channel width | State |
-|---|---|---|---|---|
-| 2.4 GHz | `MercuWRT_2G` | 5 | 40 MHz | disabled, no key |
-| 5 GHz | `MercuWRT_5G` | 48 | 80 MHz | disabled, no key |
-| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz | disabled, no key |
+| Band | SSID | Channel | Channel width | State | State |
+|---|---|---|---|---|---|
+| 2.4 GHz | `MercuWRT_2G` | 5 | 40 MHz | (v100/101) on, 12345678 | (v102) disabled, no key | 
+| 5 GHz | `MercuWRT_5G` | 48 | 80 MHz | (v100/101) on, 12345678 | (v102) disabled, no key | 
+| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz | (v100/101) ond, 12345678 | (v102) disabled, no key |
 
 The radios are defined but **disabled**, exactly like stock OpenWrt. Open
 **Network → Wireless**, enable the band, choose WPA3-SAE and set your own key.
