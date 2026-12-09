@@ -9,6 +9,10 @@
 
 ---
         MERCUSYS MR47BE V2 (2.4 GHz - 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
+v103
+<img width="1077" height="967" alt="resim" src="https://github.com/user-attachments/assets/71241c75-d8fc-406f-8b68-e4d7c1969480" />
+
+        
 v100 and v101
 <img width="1902" height="861" alt="resim" src="https://github.com/user-attachments/assets/c1f8f0a2-b4aa-4d5d-9541-32a22f21b0e1" />
 
