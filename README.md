@@ -1,3 +1,6 @@
+<img width="1432" height="431" alt="resim" src="https://github.com/user-attachments/assets/68bf91fa-3c1c-4ed6-a913-b23c5b513231" />
+
+
 # MERCUSYS MR47BE V2 BE9300 Tri-Band Wi-Fi 7 Router. OpenWrt (Snapshots) 6.18.66
 
 
