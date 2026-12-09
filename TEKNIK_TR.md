@@ -155,7 +155,7 @@ Stok yazılım da bozulduysa, U-Boot içinden **web üzerinden yeniden yükleme*
 
 | Ne | Ayrıntı |
 |---|---|
-| Stok yazılım | Mercusys sitesinden **1.1.11 `.bin`** dosyasını önceden indir |
+| Stok yazılım | Mercusys sitesinden imzalı bir stok **`.bin`** dosyası önceden indir (1.1.11 veya 1.2.x) |
 | Kablo | Bilgisayar ↔ router **LAN2** |
 | PC IP'si | `192.168.0.10` · maske `255.255.255.0` (elle ver) |
 

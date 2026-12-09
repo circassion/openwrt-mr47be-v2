@@ -49,7 +49,7 @@ Belgeler **hiç bilmeyen** biri için yazıldı. Her adımda "ne yapacaksın" ve
 
 ### 🇹🇷 Türkçe
 
-1. Cihaz **v2** ve **stok 1.1.11** olsun.
+1. Cihaz **v2** ve **stok yazılımda** olsun (**1.1.11** veya **1.2.x**).
 2. Bilgisayarı **kablo ile LAN2**'ye bağla. Wi-Fi ile yükleme **yasak**.
 3. `http://192.168.1.1` → **System → Firmware Upgrade** → `...transition.bin` → yükle.
 4. Router kendi kendine yeniden başlar → **3–5 dakika bekle**.
@@ -59,7 +59,7 @@ Belgeler **hiç bilmeyen** biri için yazıldı. Her adımda "ne yapacaksın" ve
 
 ### 🇬🇧 English
 
-1. Device must be **v2** running **stock 1.1.11**.
+1. Device must be **v2** running stock firmware (**1.1.11** or **1.2.x**).
 2. Connect by **cable to LAN2**. Flashing over Wi-Fi is **forbidden**.
 3. `http://192.168.1.1` → **System → Firmware Upgrade** → `...transition.bin` → upload.
 4. The router reboots itself → **wait 3–5 minutes**.
@@ -69,7 +69,7 @@ Belgeler **hiç bilmeyen** biri için yazıldı. Her adımda "ne yapacaksın" ve
 
 ### 🇷🇺 Русский
 
-1. Роутер **v2**, на нём **сток 1.1.11**.
+1. Роутер **v2**, на нём стоковая прошивка (**1.1.11** или **1.2.x**).
 2. **Кабель в LAN2**. Прошивка по Wi-Fi **запрещена**.
 3. `http://192.168.1.1` → **System → Firmware Upgrade** → `...transition.bin` → загрузить.
 4. Роутер сам перезагрузится → **подождите 3–5 минут**.

@@ -26,7 +26,7 @@
 
 ❌ Yükleme sırasında **fişi çekme**, **reset'e basma**.
 
-✅ Cihaz **stok 1.1.11** yazılımında olmalı.
+✅ Cihaz stok yazılımda olmalı — **1.1.11** ve **1.2.x** ikisi de olur.
 
 ✅ Cihazın **v2** olmalı. Router'ın altındaki etikette **Ver: 2.x** yazar.
 
@@ -69,10 +69,12 @@
 
 👀 **Ne göreceksin:** Mercusys'in kendi arayüzü.
 
-**Sürüm kontrolü:** Arayüzde sürümün **1.1.11** yazdığından emin ol.
+**Sürüm kontrolü:** stok **1.1.11** ve **1.2.x** ikisi de destekli — geçiş imajı
+her iki sürümde de stok web arayüzü tarafından kabul ediliyor.
 
 > [!TIP]
-> Sürüm farklıysa önce Mercusys destek sitesinden **1.1.11**'i indirip yükle. Bulamazsan GitHub'da **Issues** bölümünden yaz.
+> Önce düşürmen gerekmiyor — stok arayüz eski sürümü zaten kurmuyor (Mercusys
+> geri dönüşü kapatmış). Geçiş imajını cihazdaki sürümün üzerine yükle.
 
 ---
 
@@ -235,7 +237,7 @@ Evet. v11'den beri LuCI → System → Backup / Flash Firmware, `...-squashfs-sy
 
 ## ✅ Yapılacaklar listesi
 
-- [ ] Cihaz **v2** ve stok **1.1.11**
+- [ ] Cihaz **v2** ve stok **1.1.11** veya **1.2.x**
 - [ ] Kablo **LAN2**'de, Wi-Fi kapalı
 - [ ] `192.168.1.1` açıldı, giriş yapıldı
 - [ ] `...transition.bin` yüklendi

@@ -26,7 +26,7 @@
 
 ❌ Do not unplug power and do not press reset while flashing.
 
-✅ The device must run stock **1.1.11**.
+✅ The device must run stock firmware — **1.1.11 or 1.2.x** both work.
 
 ✅ The device must be **v2**. The label under the router shows **Ver: 2.x**.
 
@@ -69,10 +69,13 @@
 
 👀 **You should see:** the Mercusys web interface.
 
-**Version check:** make sure the firmware version is **1.1.11**.
+**Version check:** stock **1.1.11** and **1.2.x** are both supported — the
+transition image is accepted by the stock web UI on either one.
 
 > [!TIP]
-> Different version? First download and install **1.1.11** from the Mercusys support site. If you cannot find it, open an **Issue** on GitHub.
+> You do **not** need to downgrade first — Mercusys does not let the stock web UI
+> install an older build anyway. Upload the transition image on the version you
+> already have.
 
 ---
 
@@ -235,7 +238,7 @@ Yes. Since v11, LuCI → System → Backup / Flash Firmware works with the `...-
 
 ## ✅ Checklist
 
-- [ ] Device is **v2** and runs stock **1.1.11**
+- [ ] Device is **v2** and runs stock **1.1.11** or **1.2.x**
 - [ ] Cable in **LAN2**, Wi-Fi off
 - [ ] `192.168.1.1` opened and logged in
 - [ ] `...transition.bin` uploaded

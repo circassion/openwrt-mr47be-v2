@@ -5,14 +5,18 @@
 
 ---
 
-## 0. v102 in one paragraph
+## 0. v105 in one paragraph
 
-v102 changes three defaults and nothing else in the networking code: the LAN
-address is the OpenWrt standard **`192.168.1.1/24`** (v101 used `192.168.5.1`),
-the Wi-Fi radios ship **disabled with no key** (v101 shipped a fixed
-`12345678`), and the default LuCI theme is **bootstrap** again (Vantage remains
-installed). Tested on hardware: WAN DHCP, LAN, SSH, radio bring-up after
-enabling, `sysupgrade` keeps the configuration.
+v105 is the current OpenWrt-column image. Its headline change is that switching
+the WAN protocol in LuCI (**DHCP ↔ PPPoE**) now takes effect within seconds and
+needs **no reboot**: the WAN MAC is written once at boot into
+`/etc/mr47be-wan.mac` instead of being re-applied by netifd on every interface
+"up". The MAC value itself is unchanged and survives `sysupgrade`. LED handling
+was trimmed to what this board actually has — two power LEDs, a WAN link LED
+and one LAN link LED — and the stale entries for pins that are not LED outputs
+were removed.
+Measured on hardware: 5× DHCP → PPPoE → DHCP without a reboot, WAN transmitting
+on every cycle, ICMP ~27 ms. Earlier releases (v100 – v102) are described below.
 
 ---
 
@@ -20,8 +24,8 @@ enabling, `sysupgrade` keeps the configuration.
 
 This release is a complete, from-scratch port of the Mercusys MR47BE V2 to modern
 OpenWrt-family firmware, including the Qualcomm PPE (IPQ5332) networking stack,
-the QCA8084 (Manhattan) Ethernet switch, the QCN6274 Wi-Fi 7 radios and the
-device tree for the retail board.
+the QCA8386-family (MHT) Ethernet switch with four QCA8084 2.5G PHYs, the QCN6274
+Wi-Fi 7 radios and the device tree for the retail board.
 
 Two independent build columns are maintained for this device:
 
@@ -29,7 +33,7 @@ Two independent build columns are maintained for this device:
 |---|---|---|
 | Base tree | OpenWrt master | `VIKINGYFY/immortalwrt`, branch `owrt` |
 | Kernel | 6.18.66 | 6.18.60 |
-| Release tag | `v102` (`v100` / `v101` images remain valid) | `v37` (and later tags) |
+| Release tag | `v105` (`v100` – `v102` images remain valid) | `v37` (and later tags) |
 | Character | Closest possible match to upstream master | Newer PPE driver series, more packages, more device support |
 | LuCI | `luci` (master) | `luci` (master) |
 
@@ -159,6 +163,22 @@ original 86683 bytes  sha256 9abe152df4e5ca14bbf15fe3a2bb8b10dcf6c04c694ad34de62
 patched  86707 bytes  sha256 96d27a62f75ecbcaa26f6c041e0a13c8f7c8cd0a8e3abc13c492886d227d9fcd
 ```
 
+### v102: safe defaults
+
+| # | Change | Why |
+|---|---|---|
+| 11 | LAN address `192.168.1.1/24` (was `192.168.5.1`) | OpenWrt default |
+| 12 | radios disabled, no preset key (was `12345678`) | a downloadable image must not ship a known key |
+| 13 | default LuCI theme bootstrap (was Vantage) | upstream default; Vantage stays installed |
+
+### v105: WAN protocol switch without a reboot
+
+| # | Symptom | Measured evidence | Fix |
+|---|---|---|---|
+| 14 | Changing DHCP ↔ PPPoE in LuCI left the WAN silent until a reboot | after `ubus call network reload`, link up at 2500 Mb/s and kernel `tx_packets` still rising, but the QCA8084 per-port TX counter (MMD7 `0x802e`) stuck at 0 — nothing left the port | the interface-level `option macaddr` was removed from UCI; the MAC is written once at boot from `/etc/mr47be-wan.mac` before netifd starts |
+| 15 | 5× DHCP → PPPoE → DHCP without a reboot | `phy1_tx 0x041a → 0x0609`, `carrier=1`, MAC unchanged, no `WAN-DEAD` event in the die log | verified on hardware |
+| 16 | A single LAN cable lit several "port" LEDs at once | `board.d` and the DTS described pins that are not LED outputs on this board; all LAN LEDs followed one event | entries removed; one LAN LED now follows **any** LAN port link (`docs/MR47BE-V2_GPIO.md`) |
+
 ---
 
 ## 5. Installation
@@ -243,26 +263,27 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
 
 ## 8. Files in a release
 
-> **v101 ships prebuilt images** (7 assets) on top of the build recipe.
+> **v105 ships prebuilt images** (12 assets) on top of the build recipe.
 
 | File | Purpose |
 |---|---|
+| `…-transition.bin` | **stock → OpenWrt, one step** (stock web UI, 1.1.11 / 1.2.x) |
 | `…-squashfs-sysupgrade.bin` | Flash from a previous OpenWrt build (config preserved) |
 | `…-squashfs-factory.bin` / `.ubi` | Raw UBI image for U-Boot / factory use |
 | `…-uImage.itb` / `…-initramfs-uImage.itb` | Kernel / initramfs images |
 | `…-mercusys_mr47be-v2.manifest` | Exact package list of the image |
+| `…profiles.json`, `…config.buildinfo`, `…feeds.buildinfo`, `…version.buildinfo` | Build metadata |
 | `sha256sums.txt` | Checksums for all files above |
 
-`…-squashfs-sysupgrade.bin` (22 139 173 bytes) SHA-256:
-`e2a762dcd253bffc8eb342d3f5806fd77cfff915ad149a58779a16dfa039e192`
+Stock-to-OpenWrt transition **is** attached to this release: it is the same
+`…-transition.bin` for stock 1.1.11 and for the newer 1.2.x builds, so nobody has
+to downgrade first.
 
-Stock-to-OpenWrt transition images are **not** attached to this release; use the
-v100 transition image to get onto OpenWrt first, then `sysupgrade` to v101.
-
-Verified on hardware (2026-12-06): boot OK on 6.18.66, all three radios up
+Verified on hardware (2026-12-09): boot OK on 6.18.66, all three radios up
 (2.4 GHz 26 dBm, 5 GHz 23 dBm, 6 GHz 24 dBm / 320 MHz), first-boot filter
 applied by the image itself (`/etc/uci-defaults/99-luci-txpower-filter` runs and
 removes itself), `255` dropped from the dropdown, WAN/LAN/internet working,
+5× DHCP ↔ PPPoE switch in LuCI without a reboot, power/LAN LEDs following link,
 AmneziaWG/SQM/UPnP/WoL packages installed and `modprobe amneziawg` OK.
 
 ---

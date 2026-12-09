@@ -9,7 +9,8 @@
 > **Status:** 🟢 Verified on hardware — WAN, LAN1–LAN3 and the Wi-Fi 5/6 GHz
 > radios are up, and the QCA8084 PHY is confirmed in switch mode
 > (`mdio … qca 0xc90f030` → `0x00000010`).
-> Keep the UART/U-Boot recovery procedure at hand before flashing.
+> Switching the WAN protocol (DHCP ↔ PPPoE) in LuCI applies without a reboot
+> since **v105**. Keep the UART/U-Boot recovery procedure at hand before flashing.
 
 ---
         MERCUSYS MR47BE V2 (2.4 GHz - 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
@@ -52,7 +53,7 @@ The image ships **no preset Wi-Fi password** and no fixed key in the source.
 | ☑  | LuCI                 | ✅ |
 | ☑  | Wi-Fi 2.4GHz         | ✅ |
 | ☑  | Wi-Fi 5/6GHz         | ✅ |
-| ☑  | LED support          | ✅ |
+| ☑  | LED support          | ✅ power (green/orange) + LAN link LED |
 | ☑  | LAN 1-2-3            | ✅ |
 
 
@@ -283,6 +284,25 @@ distributed; see [build/README.md](build/README.md) for details.
 
 ---
 
+## 🔁 Changes in v105
+
+| Area | v102 – v104 | v105 |
+|---|---|---|
+| Switching WAN protocol in LuCI (DHCP ↔ PPPoE) | WAN stayed silent until the next reboot | **applies within seconds, no reboot** |
+| WAN MAC | netifd re-applied it on every interface "up"; the QCA8084 WAN port could stop forwarding | written once at boot into `/etc/mr47be-wan.mac`, applied before netifd starts |
+| `board.d/01_leds` | entries for pins that are not LED outputs on this board | removed; power LEDs + LAN link LED only |
+| `sysupgrade` | — | `/etc/mr47be-wan.mac` is preserved, so the MAC survives upgrades |
+
+The MAC value itself does not change; only the moment it is written does.
+Protocol changes, cable re-plugs and `network reload` no longer leave the WAN
+port in a state where it links at 2.5 Gb/s but forwards nothing.
+
+The transition image is accepted by the stock web UI on **1.1.11** and on the
+newer **1.2.x** builds — no downgrade step. The upgrade and recovery procedures
+are in [INSTALL_EN.md](INSTALL_EN.md) / [KURULUM_TR.md](KURULUM_TR.md).
+
+---
+
 ## 🔁 Changes in v102
 
 | Area | v101 | v102 |
@@ -299,6 +319,18 @@ uci-defaults script that forced `192.168.5.1` was removed, and
 A fixed, publicly known Wi-Fi key must not ship in a downloadable image, so the
 radios are now defined but disabled. Enabling a radio without setting a key
 would create an open network; LuCI asks for the key when you enable it.
+
+---
+
+## 📚 Documentation
+
+| File | Content |
+|---|---|
+| [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) | full release notes, version history, what works |
+| [docs/MR47BE-V2_GPIO.md](docs/MR47BE-V2_GPIO.md) | GPIO map: LEDs, button, MDIO, PCIe, UART, LED service |
+| [INSTALL_EN.md](INSTALL_EN.md) · [KURULUM_TR.md](KURULUM_TR.md) · [INSTALL_RU.md](INSTALL_RU.md) | installation from stock (1.1.11 / 1.2.x) |
+| [FLASH_RECOVERY_EN.md.md](FLASH_RECOVERY_EN.md.md) · [GECIS_KURTARMA_TR.md.md](GECIS_KURTARMA_TR.md.md) | UART / TFTP recovery |
+| [build/README.md](build/README.md) | how the image is produced (patch series, config, feeds) |
 
 ---
 

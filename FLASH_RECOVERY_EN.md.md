@@ -1,11 +1,11 @@
-# MR47BE v2 — Flashing & Recovery (v100)
+# MR47BE v2 — Flashing & Recovery
 
-Scope: Mercusys **MR47BE v2** (label `Ver: 2.x`) · stock **1.1.11** · image **v100 / kernel 6.18.66**
-Downloads: https://github.com/circassion/openwrt-mr47be-v2/releases/tag/v100
+Scope: Mercusys **MR47BE v2** (label `Ver: 2.x`) · stock **1.1.11 / 1.2.x** · current image **v105 / kernel 6.18.66**
+Downloads: https://github.com/circassion/openwrt-mr47be-v2/releases/latest
 
 > Unofficial community build. Use at your own risk. If you have UART access, take a full NAND backup first (especially ART).
-> **Note:** the published image assets were refreshed with the **v100** build (kernel 6.18.66).
-> The file names are unchanged; the checksums below match the files in the release.
+> **Note:** file names are stable across releases; verify every download against
+> `sha256sums.txt` on the release page.
 
 ## 0. Rules
 - **Wired only** — never flash over Wi-Fi.
@@ -18,28 +18,28 @@ Downloads: https://github.com/circassion/openwrt-mr47be-v2/releases/tag/v100
 ## 1. Files
 | File | Purpose |
 |---|---|
-| `transition_1_1_11_to_openwrt_6_18_66_FINAL_v100.bin` | stock 1.1.11 → OpenWrt v100 (one step) |
-| `openwrt-...-transition-v100.bin` | same bytes, repo name |
-| `openwrt-...-squashfs-sysupgrade.bin` | OpenWrt → v100 update |
-| `MR47BE(EU)_V2_1.1.11 Build 20260302` | recovery / back to stock |
-| `factory.ubi`, `uImage.itb`, `initramfs-uImage.itb` | development / UART / TFTP |
+| `openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-transition.bin` | stock → OpenWrt, one step (1.1.11 or 1.2.x) |
+| `openwrt-...-squashfs-sysupgrade.bin` | OpenWrt → current release (settings kept) |
+| `openwrt-...-squashfs-factory.bin` / `.ubi` | factory / UBI write, U-Boot |
+| `openwrt-...-initramfs-uImage.itb`, `...-uImage.itb` | UART / TFTP |
+| `...-mercusys_mr47be-v2.manifest` | exact package list of the image |
+| a signed stock build (1.1.11 or 1.2.x) | recovery / back to stock |
 
-SHA-256 (transition): `9d3d075f8638a13900dc4f4741cf947edc50cc1ef89363ee9a62e2c7225f65b9`
-SHA-256 (sysupgrade): `9603b128cd300ec84045dffd3096fcfd2e1c53d652027898033fbd66b7378f5a`
+Checksums are in `sha256sums.txt` on the release page.
 Verify: `certutil -hashfile <file> SHA256`
 
 ## 2. Stock → OpenWrt (one step)
 1. Cable into LAN2, PC set to **DHCP**.
 2. Browser: **http://192.168.1.1** → stock Mercusys UI. Password is on the label; unknown → hold reset 10 s.
-3. Confirm the stock version is **1.1.11**.
-4. **System → Firmware Upgrade → Local Upgrade** → `transition_..._FINAL_v100.bin` → **Upgrade**.
+3. Stock **1.1.11** and **1.2.x** are both supported. Downgrading is not possible — the stock UI refuses older builds — and it is not needed.
+4. **System → Firmware Upgrade → Local Upgrade** → `...-transition.bin` → **Upgrade**.
 5. The bar runs 1–2 min, the router reboots on its own. Then wait 3–5 min.
 6. **http://192.168.1.1** → user `root`, **empty** password.
 7. If OpenWrt boots but the next reboot returns to stock, make it permanent:
    `fw_setenv tp_boot_idx 1` → `reboot`
 8. First actions: set a root password, enable the Wi-Fi band you need and set your own key, set your country code.
 
-## 3. Updating OpenWrt (v11…v99 → v100)
+## 3. Updating OpenWrt (any earlier build)
 LuCI → **System → Backup / Flash Firmware → Flash new firmware image** → `...squashfs-sysupgrade.bin`.
 "Keep settings" may stay checked. From very old builds (v10/v13) do a clean install.
 
@@ -76,7 +76,7 @@ Works even if both slots are broken. **Accepts signed stock files only.**
 2. **Hold RESET**, plug power in, keep holding **~25–26 s**, release.
 3. Static IP on the PC: **192.168.1.100 / 255.255.255.0**, gateway 192.168.1.1. Cable in **LAN2/LAN3**.
 4. **http://192.168.1.1** (or http://mwlogin.net). If it redirects to `/bin/cgi`, clear the cache or use a private window.
-5. **Choose file** → stock **1.1.11** → **Upload** → **Continue**. Do not power off.
+5. **Choose file** → a signed stock image (**1.1.11** or **1.2.x**) → **Upload** → **Continue**. Do not power off.
 6. The router boots into stock. Set the PC back to **DHCP**.
 
 ## 6. UART (115200 8N1, 3.3 V)
@@ -106,7 +106,7 @@ RAM-boot IP is 192.168.1.1 → PC 192.168.1.10. Do not use `0x44000000` (collisi
 | Won't boot at all | Section 5 (reset + power) → then Section 6 (UART) |
 
 ## 8. Notes
-- LED-to-port mapping is not done yet; cosmetic only, no effect on the data path.
+- The front power LED is **green** when the router can reach the internet and **orange** when it cannot. On the LAN side one LED lights for any LAN port with a cable in it. GPIO details: `docs/MR47BE-V2_GPIO.md`.
 - `wan` always reports 2500 (fixed SoC↔PHY link); the PHY negotiates the line rate. 100 Mbps means the ISP side.
 - kmod packages can only come from this image (custom kernel hash).
 - When asking for help, include: label `Ver`, stock version, the step you stopped at, LED state, which LAN port you used.
