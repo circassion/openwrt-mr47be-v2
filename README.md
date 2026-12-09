@@ -324,6 +324,7 @@ Tam metinler: [LICENSES](LICENSES) · Bileşen eşlemesi: [LICENSING.md](LICENSI
 ********************************************************************************************************
 
 https://openwrt.org/toh/mercusys/mr47be_v2
+
 https://forum.openwrt.org/t/openwrt-on-the-mercusys-mr47be-v2-ipq5332-be9300-community-build-v102/256145
 
 ********************************************************************************************************
