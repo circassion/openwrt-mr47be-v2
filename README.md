@@ -1,5 +1,6 @@
 # MERCUSYS MR47BE V2 BE9300 Tri-Band Wi-Fi 7 Router. OpenWrt (Snapshots) 6.18.66
 
+
 **OpenWrt master port for the Mercusys MR47BE V2 (Qualcomm IPQ5332 · Wi-Fi 7)**
 
 > **Status:** 🟢 Verified on hardware — WAN, LAN1–LAN3 and the Wi-Fi 5/6 GHz
@@ -319,6 +320,13 @@ by Software Freedom Conservancy (SFC).
 
 Tam metinler: [LICENSES](LICENSES) · Bileşen eşlemesi: [LICENSING.md](LICENSING.md)
 
+
+********************************************************************************************************
+
+https://openwrt.org/toh/mercusys/mr47be_v2
+https://forum.openwrt.org/t/openwrt-on-the-mercusys-mr47be-v2-ipq5332-be9300-community-build-v102/256145
+
+********************************************************************************************************
 
 ## 🙏 Credits
 
