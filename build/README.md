@@ -1,10 +1,10 @@
-# Reproducible build — MR47BE V2 (v100 / v101 / v102)
+# Reproducible build — MR47BE V2 (v105)
 
 This directory contains the recipe and the device-specific changes needed to
 rebuild the OpenWrt image for the **Mercusys MR47BE V2** (Qualcomm IPQ5332,
 Wi-Fi 7).
 
-The v100 image was built from:
+The v105 image was built from:
 
 | Item | Value |
 |---|---|
@@ -47,6 +47,13 @@ MR47BE port setup, Wi-Fi 2.4/5/6 GHz and SSH.
   invalid entry out of the list. This is display-only: the real Tx-Power is
   24 dBm (6 GHz), 23 dBm (5 GHz) and 26 dBm (2.4 GHz). No RF, regulatory or
   channel setting is changed.
+
+## Changes in this revision (v102 → v105)
+
+| Area | Change |
+|---|---|
+| WAN protocol switch | The WAN no longer carries an interface-level `option macaddr` in `/etc/config/network`. `wan-rename.init` (`START=19`) writes the factory WAN MAC once per boot from `/etc/mr47be-wan.mac` and applies it before netifd starts. netifd re-applied the MAC on every interface "up", and on this board that re-application killed the QCA8084 port-1 face (link UP, carrier=1, `phy1` TX frozen), so switching DHCP ↔ PPPoE in LuCI needed a reboot. The MAC value itself is unchanged and survives `sysupgrade`. |
+| LED map | `board.d/01_leds` now lists only the LEDs this board has: power green/orange, WAN link and one LAN link LED. Entries for pins that are not LED outputs are gone. `mr47be_ledd` turns a panel LED on when **any** PHY mapped to it reports link, and leaves the LED alone when a PHY cannot be read. |
 
 ## Changes in this revision (v101 → v102)
 
@@ -165,7 +172,7 @@ cd openwrt-mr47be-v2
 ./build/build.sh
 ```
 
-By default the OpenWrt tree is created in `./openwrt-mr47be-v100` and the
+By default the OpenWrt tree is created in `./openwrt-mr47be-v105` and the
 images end up there, under `bin/targets/qualcommbe/ipq53xx/`.
 
 Useful overrides:
@@ -220,10 +227,9 @@ openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-uImage.itb
 openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2.manifest
 ```
 
-The `factory.ubi` image is also the payload used by the stock-WebUI transition
-container. Building that container additionally requires a stock **1.1.11**
-reference image and the local container tooling. Neither the stock image nor
-the tooling is distributed here; use your own dump.
+The stock-WebUI transition image is published as a release asset
+(`…-transition.bin`). How that image is produced is not part of this
+repository; the build here produces the OpenWrt images listed above.
 
 ## Configuration notes
 
@@ -235,8 +241,9 @@ the tooling is distributed here; use your own dump.
   - `0002-target-qualcommbe.patch` — DTS, drivers, target files, kernel patches
   - `0003-target-generic.patch` — generic kernel backports
 
-The default wireless configuration keeps the same placeholder key as the
-earlier releases. Change it after the first boot.
+Wi-Fi is disabled by default: `MercuWRT_2G`, `MercuWRT_5G` and `MercuWRT_6G`
+exist without a key and with the interfaces switched off. Enable a band and set
+your own key after the first boot.
 
 ## Difference from the published v26 image
 

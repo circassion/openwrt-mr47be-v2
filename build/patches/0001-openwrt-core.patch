@@ -34863,14 +34863,14 @@ index 0000000..4eb6c39
 +}
 diff --git a/package/network/mr47be-die-switch/Makefile b/package/network/mr47be-die-switch/Makefile
 new file mode 100644
-index 0000000..3c39ed1
+index 0000000..3fbce13
 --- /dev/null
 +++ b/package/network/mr47be-die-switch/Makefile
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,37 @@
 +include $(TOPDIR)/rules.mk
 +
 +PKG_NAME:=mr47be-die-switch
-+PKG_RELEASE:=24
++PKG_RELEASE:=31
 +PKG_FLAGS:=nonshared
 +
 +include $(INCLUDE_DIR)/package.mk
@@ -34897,6 +34897,10 @@ index 0000000..3c39ed1
 +	$(INSTALL_BIN) ./files/30-mr47be-die-switch $(1)/etc/hotplug.d/net/
 +	$(INSTALL_BIN) ./files/40-mr47be-die-watch $(1)/etc/hotplug.d/iface/
 +	$(INSTALL_DATA) ./files/mr47be-die.flip-enabled $(1)/etc/
++	# v103g: DSA denemesi v103f'te de basarisiz (WAN link 100M geldi ama
++	# port1 -> CPU port5 veri yolu yok). Varsayilan = kanitli switch yolu.
++	# Yeniden denemek isteyen: touch /etc/mr47be-die.dsa
++	# $(INSTALL_DATA) ./files/mr47be-die.dsa $(1)/etc/
 +endef
 +
 +$(eval $(call BuildPackage,mr47be-die-switch))
@@ -34942,10 +34946,10 @@ index 0000000..e7b94a4
 \ No newline at end of file
 diff --git a/package/network/mr47be-die-switch/files/mr47be-die-switch b/package/network/mr47be-die-switch/files/mr47be-die-switch
 new file mode 100755
-index 0000000..fe2803f
+index 0000000..84c34b8
 --- /dev/null
 +++ b/package/network/mr47be-die-switch/files/mr47be-die-switch
-@@ -0,0 +1,966 @@
+@@ -0,0 +1,1109 @@
 +#!/bin/sh
 +# mr47be-die-switch - QCA8084 die switch-mode uplink for Mercusys MR47BE V2.
 +#
@@ -35158,6 +35162,10 @@ index 0000000..fe2803f
 +lk_mem(){ case $1 in 0) echo 2;; 1) echo 1;; 2) echo 56;; 3) echo 52;; 4) echo 44;; 5) echo 28;; *) echo 0;; esac; }
 +
 +lk_fix(){
++  # v103d: qca8386 (DSA) yuklu iken lookup tablosunun sahibi surucudur.
++  # Buradaki switch-mode tablosu (LK1={port0}, LK5={2,3,4}) DSA WAN yolunu
++  # (port1<->CPU5) ezer -> WAN olur.  Modul yokken (v102/fallback) aynen calisir.
++  [ -d /sys/module/qca8386 ] && return 0
 +  _fx=""
 +  for _p in 0 1 2 3 4 5; do
 +    _a=$(( 0x660 + _p * 12 ))
@@ -35477,6 +35485,9 @@ index 0000000..fe2803f
 +  return 1; }
 +
 +rate_pass(){ # ONE pass: scan 4 ports, write only the direction whose RATE mismatches. Idempotent.
++  # v103d: DSA aktifken per-port saat/divider ayarini surucu yapar
++  # (qca8386_port_clk_rate_set); burada yazmak her 30 sn'de cakisma yaratir.
++  [ -d /sys/module/qca8386 ] && return 0
 +  local _rt_p _rt_s _rt_sc _rt_w _rt_tc _rt_rc _rt_t _rt_r _rt_ot _rt_or _rt_a _rt_b _rt_msg _rt_g _rt_domb
 +  MB_TICK=$(( MB_TICK + 1 ))
 +  _rt_domb=0
@@ -35532,6 +35543,9 @@ index 0000000..fe2803f
 +  # v28: the old guard required a 1000 Mb/s CPU link, but on this board the CPU
 +  # link is the fixed 2500base-x trunk, so the repair never ran here at all
 +  # (measured: phy5 0x18 stuck at 0x0180 with p1_tx frozen).  Accept both rates.
++  # v103d: DSA aktifken SerDes/trunk sahibi surucudur; ham 0x1340 yazimi
++  # (AGENTS: cihazi kilitliyor) burada ASLA denenmez.
++  [ -e "$DSA_MARK" ] && return 0
 +  case "$(cat /sys/class/net/$(_wdev)/speed 2>/dev/null)" in 1000|2500) ;; *) return 1;; esac
 +  _sv=$(mdio "$BUS" phy 0x05 0x18 2>/dev/null) || return 1
 +  _sv=$(printf '%s' "$_sv" | awk '{print $NF}')
@@ -35599,13 +35613,38 @@ index 0000000..fe2803f
 +  fi
 +  return 0; }
 +
++brlan_idx(){ _i=0
++  while uci -q get "network.@device[$_i]" >/dev/null 2>&1; do
++    [ "$(uci -q get "network.@device[$_i].name")" = "br-lan" ] && { echo $_i; return 0; }
++    _i=$(( _i + 1 ))
++  done
++  return 1; }
++
++net_want_ports(){ if dsa_ports; then echo "lan1 lan2 lan3"; elif [ -e /sys/class/net/lan ]; then echo "lan"; fi; }
++
++net_selfheal(){ # v103: yarim kalmis DSA gecisi br-lan'i var olmayan netdev'e baglayip
++  # LAN'i oldurmesin.  Kural: DSA portlari (lan1/2/3) yoksa br-lan = 'lan'.
++  _di=$(brlan_idx) || { log "NET-SELFHEAL: br-lan bolumu yok, dokunulmadi"; return 0; }
++  _cur=$(uci -q get "network.@device[$_di].ports")
++  _bad=0
++  for _p in $_cur; do [ -e "/sys/class/net/$_p" ] || _bad=1; done
++  if [ "$_bad" = 0 ] && [ -n "$_cur" ]; then return 0; fi
++  _want=$(net_want_ports)
++  [ -n "$_want" ] || { log "NET-SELFHEAL: ne 'lan' ne lan1/2/3 var -> dokunulmadi"; return 1; }
++  uci -q delete "network.@device[$_di].ports"
++  for _p in $_want; do uci -q add_list "network.@device[$_di].ports=$_p"; done
++  uci -q commit network
++  log "NET-SELFHEAL: br-lan ports '$_cur' -> '$_want' (eksik netdev)"
++  /etc/init.d/network reload >/dev/null 2>&1
++  return 0; }
++
 +dsa_kmod(){ _k=$(ls "$KMODIR"/qca8386.ko* 2>/dev/null | head -1)
 +  [ -n "$_k" ] || { log "DSA: qca8386.ko YOK ($KMODIR) - mod =m paketlenmemis?"; return 1; }
-+  _o=$(insmod "$_k" 2>&1); _rc=$?
++  _o=$(insmod "$_k" noreset=1 2>&1); _rc=$?
 +  log "DSA-INSMOD $_k rc=$_rc ${_o:-temiz}"
 +  return $_rc; }
 +
-+dsa_ports(){ for p in wan lan1 lan2 lan3; do [ -e "/sys/class/net/$p" ] || return 1; done; return 0; }
++dsa_ports(){ for p in lan1 lan2 lan3; do [ -e "/sys/class/net/$p" ] || return 1; done; return 0; }
 +
 +dsa_wait(){ i=0; while [ $i -lt 25 ]; do dsa_ports && break; i=$(( i + 1 )); sleep 1; done
 +  _p=""
@@ -35614,73 +35653,95 @@ index 0000000..fe2803f
 +  dmesg | grep -iE 'qca8386|DSA' | tail -8 | while read -r l; do log "DMESG: $l"; done
 +  dsa_ports; }
 +
-+dsa_net(){ # add lan1/2/3 to br-lan; move the 'wan' interface from gmac1 to the DSA port.
-+  _didx=; _idx=0
-+  while uci -q get "network.@device[$_idx]" >/dev/null 2>&1; do
-+    [ "$(uci -q get "network.@device[$_idx].name")" = "br-lan" ] && { _didx=$_idx; break; }
-+    _idx=$(( _idx + 1 ))
-+  done
-+  [ -n "$_didx" ] || { log "DSA-NET: br-lan device bolumu BULUNAMADI (uci degistirilmedi)"; return 1; }
-+  _cur=$(uci -q get "network.@device[$_didx].ports"); _add=""
-+  for p in lan1 lan2 lan3; do
-+    case " $_cur " in *" $p "*) ;; *) uci add_list "network.@device[$_didx].ports=$p" >/dev/null; _add="$_add $p";; esac
-+  done
-+  uci -q del_list "network.@device[$_didx].ports=lan"
-+  # v14: the WAN PHY is NOT owned by the switch fabric on this board.
-+  # The package runs in qcom,package-mode=2 (PCS0 in SGMII-PHY mode), so
-+  # PHY1 (WAN jack) is presented to the SoC MAC1 through PCS0 -> the real
-+  # WAN device is 'gmac1'.  The DSA port 'wan' (switch port@1) therefore has
-+  # no PHY behind it: it never gets a carrier and never carries a frame
-+  # (LuCI showed it as "no link / 0 B", the ghost WAN).  Binding the WAN
-+  # interface to that phantom port is what broke PPPoE.
-+  # So: keep WAN on gmac1 and only add the real LAN ports to br-lan.
-+  if uci -q get network.wan >/dev/null 2>&1; then
-+    _wd=$(uci -q get network.wan.device)
-+    case "$_wd" in
-+      gmac1|wan|'') uci set network.wan.device='gmac1' >/dev/null; uci -q set network.wan.ifname='gmac1' >/dev/null;;
-+      *) log "DSA-NET: wan.device='$_wd' user-defined -> left untouched";;
-+    esac
-+    uci -q get network.wan6 >/dev/null 2>&1 && uci set network.wan6.device='@wan' >/dev/null
-+  else
-+    log "DSA-NET: network.wan absent (user removed it) -> not recreated"
++dsa_net(){ # v103d: lan1/2/3 -> br-lan + WAN'i DSA 'wan' netdev'ine tasi.
++  # 6.18.39 kaniti: WORK_MODE kuresel -> bypass (gmac1) ile switch ayni anda
++  # olamaz; bu yuzden WAN jak die port1'dedir ve uci wan.device='wan' olmali.
++  dsa_ports || { log "DSA-NET: lan1/2/3 netdev yok -> uci'ye DOKUNULMADI"; return 1; }
++  _di=$(brlan_idx) || { log "DSA-NET: br-lan bolumu BULUNAMADI -> uci'ye DOKUNULMADI"; return 1; }
++  uci -q get "network.@device[$_di].ports" > /etc/mr47be-dsa.ports.orig 2>/dev/null
++  uci -q delete "network.@device[$_di].ports"
++  for _p in lan1 lan2 lan3; do uci -q add_list "network.@device[$_di].ports=$_p"; done
++  # v103d: WAN'i DSA 'wan' netdev'ine tasi (onceki ad geri donus icin saklanir).
++  _wd0=$(uci -q get network.wan.device 2>/dev/null)
++  [ -n "$_wd0" ] || _wd0=gmac1
++  echo "$_wd0" > /etc/mr47be-dsa.wan.orig
++  uci -q set network.wan.device='wan'
++  uci -q set network.wan.ifname='wan'
++  if ! uci -q commit network; then
++    log "DSA-NET: uci commit FAIL -> geri aliniyor"
++    dsa_undo_net; return 1
 +  fi
-+  uci commit network
-+  log "DSA-NET added to br-lan:$_add | 'lan' removed | wan->DSA 'wan' | netifd reload (Wi-Fi SSH may drop briefly)"
-+  /etc/init.d/network reload 2>&1 | while read -r l; do log "NETIFD: $l"; done; }
++  log "DSA-NET: br-lan = lan1 lan2 lan3 + WAN = DSA 'wan' (yedek '$_wd0')"
++  # Conduit, kopru portlarindan ONCE UP olmali: DSA slave open master'in
++  # IFF_UP olmasini bekler; aksi halde lan1/2/3 "no carrier" kalir.
++  ip link set lan up 2>/dev/null
++  ip link set wan up 2>/dev/null
++  /etc/init.d/network reload 2>&1 | while read -r l; do log "NETIFD: $l"; done
++  ifup lan 2>/dev/null
++  ifup wan 2>/dev/null
++  # DSA conduit 'lan' kopruden cikinca netifd onu DOWN birakabiliyor.
++  # Conduit DOWN iken SerDes port5 linki duser (DP=0x0000) ve DSA kopru
++  # trafigi tamamen kesilir -> LAN1/2/3 link var ama paket gitmez.
++  ip link set lan up 2>/dev/null
++  ip link set wan up 2>/dev/null
++  log "DSA-NET: conduit lan operstate=$(cat /sys/class/net/lan/operstate 2>/dev/null) carrier=$(cat /sys/class/net/lan/carrier 2>/dev/null)"
++  return 0; }
 +
-+dsa_undo_net(){ # revert: detach DSA ports, move wan back to gmac1
-+  _didx=; _idx=0
-+  while uci -q get "network.@device[$_idx]" >/dev/null 2>&1; do
-+    [ "$(uci -q get "network.@device[$_idx].name")" = "br-lan" ] && { _didx=$_idx; break; }
-+    _idx=$(( _idx + 1 ))
-+  done
-+  if [ -n "$_didx" ]; then
-+    for p in lan1 lan2 lan3; do
-+      _cur=$(uci -q get "network.@device[$_didx].ports")
-+      case " $_cur " in *" $p "*) uci -q del_list "network.@device[$_didx].ports=$p";; esac
++dsa_undo_net(){ # v103d: br-lan'i ve WAN'i dsa_net ONCESI hale getir.
++  _di=$(brlan_idx)
++  # WAN: DSA 'wan' netdev'i rmmod ile gitti -> fiziksel yolu geri adlandir.
++  _wd0=$(cat /etc/mr47be-dsa.wan.orig 2>/dev/null)
++  [ -n "$_wd0" ] || _wd0=wan
++  if [ ! -e "/sys/class/net/$_wd0" ] && [ -e /sys/class/net/gmac1 ]; then
++    ip link set gmac1 down 2>/dev/null
++    if ip link set gmac1 name "$_wd0" 2>/dev/null; then
++      log "DSA-UNDO: gmac1 -> $_wd0 (WAN netdev geri)"
++    else
++      # v103e: rename tutmazsa uci'de VAR OLMAYAN bir device birakma.
++      _wd0=gmac1
++      log "DSA-UNDO: gmac1 rename FAILED -> WAN = gmac1 (var olan netdev)"
++    fi
++  fi
++  uci -q set network.wan.device="$_wd0"
++  uci -q set network.wan.ifname="$_wd0"
++  if [ -n "$_di" ]; then
++    # v103d GUVENLIK: switch moduna donerken br-lan'in tek dogru uyesi
++    # conduit 'lan'dir.  Eski /etc/mr47be-dsa.ports.orig bir onceki DSA
++    # boot'undan 'lan1 lan2 lan3' kalmis olabilir; rmmod sonrasi bu netdev'ler
++    # YOKTUR ve br-lan olu kalir (v103b'nin LAN'i olduren hatasi).
++    _orig=$(cat /etc/mr47be-dsa.ports.orig 2>/dev/null)
++    [ -n "$_orig" ] || _orig="lan"
++    if [ -e /sys/class/net/lan ]; then
++      _orig="lan"
++    else
++      _f=""
++      for _p in $_orig; do [ -e "/sys/class/net/$_p" ] && _f="$_f $_p"; done
++      _orig=${_f:-lan}
++    fi
++    uci -q delete "network.@device[$_di].ports"
++    for _p in $_orig; do
++      case "$_p" in lan|lan1|lan2|lan3) uci -q add_list "network.@device[$_di].ports=$_p";; esac
 +    done
-+    _cur=$(uci -q get "network.@device[$_didx].ports")
-+    case " $_cur " in *" lan "*) ;; *) uci add_list "network.@device[$_didx].ports=lan" >/dev/null;; esac
++    [ -n "$(uci -q get "network.@device[$_di].ports")" ] || uci -q add_list "network.@device[$_di].ports=lan"
++    uci -q commit network
++    log "DSA-UNDO: br-lan = $(uci -q get "network.@device[$_di].ports") (yedek '$_orig') / WAN = $_wd0"
 +  else
-+    log "DSA-UNDO: br-lan device bolumu BULUNAMADI (uci degistirilmedi!)"
++    uci -q commit network
++    log "DSA-UNDO: br-lan bolumu yok (WAN = $_wd0)"
 +  fi
-+  # v13: only undo what we own; a deleted or user-customised wan stays as-is.
-+  if uci -q get network.wan >/dev/null 2>&1; then
-+    _wd=$(uci -q get network.wan.device)
-+    case "$_wd" in
-+      wan|gmac1|'') uci set network.wan.device='gmac1' >/dev/null; uci -q set network.wan.ifname='gmac1' >/dev/null;;
-+      *) log "DSA-UNDO: wan.device='$_wd' user-defined -> left untouched";;
-+    esac
-+    uci -q get network.wan6 >/dev/null 2>&1 && uci set network.wan6.device='@wan' >/dev/null
-+  else
-+    log "DSA-UNDO: network.wan absent (user removed it) -> not recreated"
-+  fi
-+  uci commit network; /etc/init.d/network reload >/dev/null 2>&1
-+  log "DSA-UNDO: br-lan eskisine (lan) dondu, wan->gmac1"; }
++  rm -f /etc/mr47be-dsa.state
++  # v103d: DSA bu boot'ta basarisiz oldu -> sonraki boot'larda dogrudan
++  # switch modu + gmac1->wan yolu kullanilsin (wan-rename marker'i gorur).
++  # Yeniden denemek icin: touch /etc/mr47be-die.dsa
++  rm -f "$DSA_MARK"
++  /etc/init.d/network reload >/dev/null 2>&1
++  return 0; }
 +
 +dsa_guard(){ # DSA verdict: ports exist + WAN internet + live data on at least one LAN jack.
 +  _ok=1
-+  dsa_ports || { log "DSA-GUARD FAIL: port eksik"; return 1; }
++  dsa_ports || { log "DSA-GUARD FAIL: lan1/2/3 netdev eksik"; return 1; }
++  ip link set lan up 2>/dev/null
++  [ "$(cat /sys/class/net/lan/carrier 2>/dev/null)" = 1 ] || { _ok=0; log "DSA-GUARD: 'lan' conduit carrier YOK"; }
 +  ping -c 3 -W 3 8.8.8.8 >/dev/null 2>&1 || { _ok=0; log "DSA-GUARD: inet YOK"; }
 +  _l1=$(cat /sys/class/net/lan1/carrier 2>/dev/null)
 +  _l2=$(cat /sys/class/net/lan2/carrier 2>/dev/null)
@@ -35715,24 +35776,90 @@ index 0000000..fe2803f
 +  [ -n "$g_f0" ] && { mmdw $UPHY $UFUNC "$(printf 0x%04x $(( g_f0 & ~UFUNC_RST )))"; sleep 0.05 2>/dev/null; mmdw $UPHY $UFUNC "$(printf 0x%04x $(( g_f0 | UFUNC_RST )))"; }
 +  log "DSA-REPAIR run attempt=$i 11b=$(mmdr $UPHY $UMODE) DP=$(mmdr $UPHY $UDATA) MUX=$(rd $MUX)"; }
 +
-+dsa_apply_tail(){ # called AFTER the flip bring-up (steps 1..4b) is done.
-+  log "DSA-TAIL: FW/LK/PS left to driver, ACL replay + insmod"
-+  acl_set $ACL_A8_LAN $ACL_A4_WANT || log "DSA-TAIL: ACL replay FAILED (continuing)"
-+  dsa_kmod || { log "DSA-TAIL: insmod duser -> REVERT"; restore; exit 1; }
++phy_wake(){ # v103e: DSA teardown'i LAN PHY'lerini power-down'da birakiyor
++  # (olculdu: phy2/3/4 BMCR=0x1840 -> PC'ler link yok).  Power-down'i kaldir,
++  # autoneg'i yeniden baslat.  Sadece PHY'ye dokunur, switch'e dokunmaz.
++  local _pw _pv _pk
++  _pk=0
++  for _pw in 2 3 4; do
++    _pv=$(r16 "$_pw" 0)
++    [ -n "$_pv" ] || continue
++    if [ $(( _pv & 0x800 )) -ne 0 ]; then
++      w16 "$_pw" 0 $(( (_pv & ~0x800) | 0x200 )); _pk=$(( _pk + 1 ))
++    fi
++  done
++  [ "$_pk" -gt 0 ] && { log "PHY-WAKE: $_pk PHY power-down'dan cikarildi"; sleep 3; }
++  return 0; }
++
++die_relink(){ # rmmod qca8386 sonrasi die'nin CPU yonlendirmesini geri kur
++  # (rmmod, DSA'nin yazdigi PORT_LOOKUP/FW ayarlarini sifirlanmis birakir)
++  sw_rmw $FW0 $FW_CPU_EN $FW_CPU_EN
++  sw_rmw $FW1 $FW_DP_MASK $FW_DP_VAL
++  sw_rmw $LK0 0x7f 0x02; sw_rmw $LK1 0x7f 0x01; sw_rmw $LK2 0x7f 0x38
++  sw_rmw $LK3 0x7f 0x34; sw_rmw $LK4 0x7f 0x2c; sw_rmw $LK5 0x7f 0x1c
++  lk_fix
++  acl_set $ACL_A8_LAN $ACL_A4_WANT
++  # WAN yolu (port0 <-> port1): switch-core reset'i bunlari da sifirlar
++  _p0=$(rd $PS0); _c5=$(rd $PS5)
++  [ -n "$_p0$_c5" ] && swwr $PS5 $(( (_c5 & ~(PS_SET | 0x200)) | (_p0 & PS_SET) ))
++  _h0=$(rd $HDR0); [ -n "$_h0" ] && swwr $HDR5 "$_h0"
++  # v103e: rmmod, PORT_STATUS'ta TXMAC/RXMAC (0x0c) bitlerini KAPALI birakiyor.
++  # Link var ama paket gecmiyor (olculdu: PS5=0x72 -> lan rx=0, DHCP/PPPoE yok).
++  # CPU yuzleri (p0 WAN, p5 LAN) + PHY'siz p1/p4 icin MAC'i geri ac.
++  for _pa in $PS0 $PS1 $PS4 $PS5; do
++    _pv=$(rd $_pa); [ -n "$_pv" ] || continue
++    [ $(( _pv & 0x0c )) -eq 12 ] || sw_rmw $_pa 0x0c 0x0c
++  done
++  mac_bringup 2
++  mac_bringup 3
++  log "DIE-RELINK: FW/LK/PS5/HDR5/ACL + MAC2/3 yeniden kuruldu (DSA'siz mod)"; }
++
++dsa_teardown(){ # DSA'yi geri al; surucunun FW1'e yazdigini birebir geri koy
++  rmmod qca8386 2>/dev/null; sleep 2
++  [ -n "$_fw1_sav" ] && swwr $FW1 "$_fw1_sav"
++  die_relink
++  phy_wake
++  dsa_undo_net
++  ip link set lan up 2>/dev/null
++  log "DSA-TEARDOWN: FW1 geri=0x$(printf %08x $(rd $FW1)) lan_carrier=$(cat /sys/class/net/lan/carrier 2>/dev/null)"; }
++
++dsa_apply_tail(){ # v103: flip TAMAMLANDIKTAN sonra cagrilir.  Basarisizlikta SADECE DSA
++  # geri alinir; switch modu + tek 'lan' korunur.  Eski surum insmod/DSA hatasinda
++  # restore() cagirip tum flip'i geri aliyor, uci'yi yarim birakip LAN'i olduruyordu.
++  _fw1_sav=$(rd $FW1)
++  log "DSA-TAIL: insmod qca8386 (flip zaten uygulandi); FW1 ONCE=${_fw1_sav:+0x$(printf %08x $_fw1_sav)}"
++  dsa_kmod || { log "DSA-TAIL: insmod basarisiz -> DSA yok, tek 'lan' ile devam"; return 1; }
 +  if ! dsa_wait; then
-+    log "DSA-TAIL: DSA portlari OLUSMADI -> rmmod + REVERT"
-+    rmmod qca8386 2>/dev/null; restore; exit 1
++    log "DSA-TAIL: lan1/2/3 olusmadi -> rmmod + die relink"
++    dsa_teardown; return 1
 +  fi
-+  dsa_net
-+  sleep 30
-+  if dsa_guard; then log "DSA-1 OK (portlar + inet)"; exit 0; fi
-+  log "DSA-1 DOWN -> SerDes-port5 interface re-established after core reset"
-+  dsa_repair; sleep 20
-+  if dsa_guard; then log "DSA-2 OK (repair sonrasi)"; exit 0; fi
-+  log "DSA FAIL -> rmmod + revert + wan gmac1'e aliniyor"
-+  : > "$FAIL"; rmmod qca8386 2>/dev/null; dsa_undo_net; restore; sleep 3
-+  log "DSA-REVERT KANITI WORK_MODE=$(rd $WORK_MODE) MUX=$(rd $MUX) ACLA8=$(rd $ACLA8) lan_carrier=$(cat /sys/class/net/lan/carrier 2>/dev/null)"
-+  exit 1; }
++  if ! dsa_net; then
++    log "DSA-TAIL: dsa_net uygulanamadi -> rmmod + die relink"
++    dsa_teardown; return 1
++  fi
++  # v103d: PPPoE/DHCP oturumu yeni DSA 'wan' uzerinde yeniden kurulur.
++  # Eski 25 sn bekleme yetmiyordu -> DSA saglikliyken bile guard 'inet YOK'
++  # diyip gereksiz teardown yapabiliyordu.  En fazla 150 sn bekle.
++  _t=0; _pc=""
++  while [ $_t -lt 150 ]; do
++    for _c in pppoe-wan ppp0 ppp1; do
++      [ -e "/sys/class/net/$_c" ] || continue
++      [ -n "$(ip -4 -br addr show dev "$_c" 2>/dev/null | awk '{print $3}')" ] && { _pc=$_c; break; }
++    done
++    [ -n "$_pc" ] && break
++    if [ "$(cat /sys/class/net/wan/carrier 2>/dev/null)" = 1 ] \
++       && ip route 2>/dev/null | grep -q '^default'; then break; fi
++    _t=$(( _t + 10 )); sleep 10
++  done
++  log "DSA-WAIT: wan_carrier=$(cat /sys/class/net/wan/carrier 2>/dev/null) pppoe=${_pc:-yok} route=$(ip route 2>/dev/null | grep -c '^default') bekleme=${_t}s"
++  sleep 5
++  if dsa_guard; then log "DSA-1 OK (lan1/2/3 + inet)"; return 0; fi
++  log "DSA-1 DOWN -> SerDes-port5 tekrar kuruluyor"
++  dsa_repair; sleep 15
++  if dsa_guard; then log "DSA-2 OK (repair sonrasi)"; return 0; fi
++  log "DSA FAIL -> rmmod + die relink + uci geri (FLIP KORUNUR)"
++  dsa_teardown
++  return 1; }
 +
 +guard(){ # Three measurements, none of them can be confused with client state:
 +  inet=0; ping -c 3 -W 3 8.8.8.8 >/dev/null 2>&1 && inet=1
@@ -35780,7 +35907,8 @@ index 0000000..fe2803f
 +    "$([ -e "$DONE" ] && echo EVET || echo HAYIR)"; \
 +  if [ -e "$DSA_MARK" ]; then
 +    printf 'DSA=VAR mod=%s ports:' "$(ls "$KMODIR"/qca8386.ko* 2>/dev/null | head -1)"
-+    for p in wan lan1 lan2 lan3; do printf ' %s=%s' "$p" "$([ -e /sys/class/net/$p ] && echo VAR || echo YOK)"; done
++    for p in lan1 lan2 lan3; do printf ' %s=%s' "$p" "$([ -e /sys/class/net/$p ] && echo VAR || echo YOK)"; done
++    printf ' wan_netdev=%s' "$([ -e /sys/class/net/wan ] && echo wan || echo gmac1)"
 +    printf ' lan_brlan=%s wan_dev=%s\n' \
 +      "$(uci -q get network.@device[0].ports 2>/dev/null)" \
 +      "$(uci -q get network.wan.ifname 2>/dev/null || uci -q get network.wan.device 2>/dev/null)"
@@ -35860,7 +35988,6 @@ index 0000000..fe2803f
 +  fi
 +  g_11b=$(todec "$(mmdr $UPHY $UMODE)"); g_dp=$(todec "$(mmdr $UPHY $UDATA)")
 +  log "KOLG-LAST CAL=${g_cal:+0x$(printf %04x $g_cal)} attempt=$i DP=${g_dp:+0x$(printf %04x $g_dp)} 11b=${g_11b:+0x$(printf %04x $g_11b)} CH0=${g_c0:+0x$(printf %04x $g_c0)} FNC=${g_f0:+0x$(printf %04x $g_f0)} ACC=${g_new:+0x$(printf %08x $g_new)}"
-+  [ -e "$DSA_MARK" ] && dsa_apply_tail
 +  sw_rmw $FW0 $FW_CPU_EN $FW_CPU_EN
 +  sw_rmw $FW1 $FW_DP_MASK $FW_DP_VAL
 +  sw_rmw $LK0 0x7f 0x02; sw_rmw $LK1 0x7f 0x01; sw_rmw $LK2 0x7f 0x38
@@ -35884,6 +36011,15 @@ index 0000000..fe2803f
 +  lk_fix
 +  : > "$DONE"
 +  sleep 2; log "APPLIED WORK_MODE=$(rd $WORK_MODE) MUX=$(rd $MUX) FW0=$(rd $FW0) FW1=$(rd $FW1) LK5=$(rd $LK5) PS4=$(rd $PS4) PS5=$(rd $PS5) ACLA4=$(rd $ACLA4) ACLA8=$(rd $ACLA8) ACLR16=$(rd $ACLR16)"
++  if [ -e "$DSA_MARK" ]; then
++    if dsa_apply_tail; then
++      lk_fix 2>/dev/null
++      arm_watch
++      log "DSA AKTIF: lan1/lan2/lan3 DSA portu; WAN=$(_wdev); br-lan=$(uci -q get network.@device[0].ports)"
++      exit 0
++    fi
++    log "DSA iptal edildi -> switch modu tek 'lan' ile devam ediyor (cihaz calisir durumda)"
++  fi
 +  sleep 30
 +  lk_fix
 +  if guard; then log "BEKCI-1 OK (flip+VID+ACL)"; arm_watch; exit 0; fi
@@ -35892,15 +36028,26 @@ index 0000000..fe2803f
 +  if guard; then log "WATCHDOG-2 OK (ACL replayed)"; arm_watch; exit 0; fi
 +  sleep 40
 +  if guard; then log "BEKCI-3 OK (ACL halen gerekiyor)"; arm_watch; exit 0; fi
-+  log "BEKCI DUS TU -> REVERT"; : > "$FAIL"; restore; sleep 3
-+  echo "MR47BE-DIE: switch-mode revert (watchdog failed)" > /dev/kmsg
-+  log "REVERT KANITI WORK_MODE=$(rd $WORK_MODE) MUX=$(rd $MUX) FW1=$(rd $FW1) PS4=$(rd $PS4) PS5=$(rd $PS5) ACLA8=$(rd $ACLA8)"
-+  rm -f "$DONE"; rmdir "$LOCK" 2>/dev/null
++  # v103c: ASLA otomatik bypass'a donme.  Bypass'ta LAN jaklari link
++  # vermiyor (olculdu: p2/p3/p4=no-link) -> cihaz tamamen olu kalirdi ve
++  # tek kurtarma fis cekmek olurdu.  Switch modu + tek 'lan' her zaman
++  # ayakta tutulur; internet gelmese bile SSH/LAN calisir.
++  log "BEKCI DUS TU -> BYPASS'A DONULMUYOR (LAN korunur); die relink + netfix"
++  : > "$FAIL"
++  die_relink
++  net_selfheal
++  dsa_undo_net
++  ip link set lan up 2>/dev/null
++  echo "MR47BE-DIE: guard failed, switch mode KEPT (no bypass revert)" > /dev/kmsg
++  log "KEEP-SWITCH KANITI WORK_MODE=$(rd $WORK_MODE) MUX=$(rd $MUX) FW1=$(rd $FW1) PS4=$(rd $PS4) PS5=$(rd $PS5) ACLA8=$(rd $ACLA8) lan_carrier=$(cat /sys/class/net/lan/carrier 2>/dev/null)"
++  arm_watch
++  rmdir "$LOCK" 2>/dev/null
 +  _n=$(cat "$TRY" 2>/dev/null); _n=${_n:-0}
-+  log "flip failed ($_n/$ATTEMPTS) -> stayed in bypass, will not retry"; exit 0; }
++  log "flip done ($_n/$ATTEMPTS) but guard failed -> switch mode kept (LAN up), no revert"; exit 0; }
 +
 +case "$ACTION" in
 +  apply) do_apply;;
++  netfix) net_selfheal;;
 +  revert) restore && log "manuel revert"; rm -f "$DONE"; rmdir "$LOCK" 2>/dev/null; echo 0 > "$TRY";;
 +  wanreset) wan_reset;;
 +  lanfix) lk_fix;;
@@ -35914,10 +36061,10 @@ index 0000000..fe2803f
 +esac
 diff --git a/package/network/mr47be-die-switch/files/mr47be-die-switch.init b/package/network/mr47be-die-switch/files/mr47be-die-switch.init
 new file mode 100644
-index 0000000..ec29edb
+index 0000000..c3a682f
 --- /dev/null
 +++ b/package/network/mr47be-die-switch/files/mr47be-die-switch.init
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,30 @@
 +#!/bin/sh /etc/rc.common
 +# Fallback path: if the 'lan' hotplug hook never runs (e.g. netifd is late), apply
 +# here. apply protects itself with a single-shot gate ($DONE) and a WORK_MODE check;
@@ -35932,6 +36079,9 @@ index 0000000..ec29edb
 +start() {
 +	i=0
 +	while [ ! -e /sys/class/net/lan ] && [ $i -lt 30 ]; do i=$(( i + 1 )); sleep 1; done
++	# v103: yarim kalmis br-lan yapilandirmasi (var olmayan lan1/2/3)
++	# LAN'i oldurmesin; apply'dan ONCE duzelt.
++	/usr/sbin/mr47be-die-switch netfix >/dev/null 2>&1
 +	/usr/sbin/mr47be-die-switch apply >/dev/null 2>&1 &
 +}
 +
@@ -36012,18 +36162,32 @@ index 0000000..d8a9d78
 +start() { boot; }
 diff --git a/package/network/mr47be-die-switch/files/wan-rename.init b/package/network/mr47be-die-switch/files/wan-rename.init
 new file mode 100755
-index 0000000..6c280dd
+index 0000000..86dd4b1
 --- /dev/null
 +++ b/package/network/mr47be-die-switch/files/wan-rename.init
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,62 @@
 +#!/bin/sh /etc/rc.common
 +# v25: the SoC WAN MAC is probed as "gmac1".  Rename it to "wan" before netifd
 +# (START=20) so ifconfig/LuCI/forums show the expected name.  If the rename
 +# cannot be done, network.wan.device is kept as gmac1 and the WAN still works.
++#
++# v105: the WAN MAC is applied HERE, once per boot, and never through
++# /etc/config/network.  netifd re-applies an interface-level 'macaddr' on every
++# "up"; on this board that re-application kills the QCA8084 WAN die port1 face
++# (link UP, carrier=1, but phy1 tx=0).  Result was: changing WAN protocol in
++# LuCI (DHCP <-> PPPoE) left the WAN dead until a reboot.  Applying the MAC
++# before netifd starts avoids the flap entirely and keeps the same MAC as
++# previous releases.
 +START=19
 +STOP=10
 +
 +boot() {
++	# v103d: DSA yolunda die port1 'wan' netdev'ini kendisi yaratir.
++	# gmac1'i burada wan'a cevirirsek DSA insmod'u EEXIST ile duser.
++	if [ -e /etc/mr47be-die.dsa ]; then
++		echo "wan-rename: DSA marker var -> gmac1 adi korunuyor" > /dev/kmsg 2>/dev/null
++		return 0
++	fi
 +	[ -e /sys/class/net/gmac1 ] || return 0
 +	if [ -e /sys/class/net/wan ]; then
 +		echo "wan-rename: 'wan' already exists -> keeping gmac1" > /dev/kmsg 2>/dev/null
@@ -36044,6 +36208,20 @@ index 0000000..6c280dd
 +				uci -q set network.wan.ifname="$_dev" >/dev/null
 +				uci commit network >/dev/null 2>&1
 +				;;
++		esac
++	fi
++
++	# v105: MAC'i netifd baslamadan bir kez yaz.
++	if [ -s /etc/mr47be-wan.mac ]; then
++		_mac=$(tr -d ' \n' < /etc/mr47be-wan.mac 2>/dev/null)
++		case "$_mac" in
++		[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F])
++			ip link set dev "$_dev" down 2>/dev/null
++			if ip link set dev "$_dev" address "$_mac" 2>/dev/null; then
++				echo "wan-rename: MAC uygulandi ($_dev)" > /dev/kmsg 2>/dev/null
++			fi
++			ip link set dev "$_dev" up 2>/dev/null
++			;;
 +		esac
 +	fi
 +	return 0

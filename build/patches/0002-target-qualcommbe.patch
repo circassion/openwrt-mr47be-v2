@@ -50,7 +50,7 @@ index 0000000..2af4cec
 +}
 diff --git a/target/linux/qualcommbe/base-files/etc/mr47be_led.map b/target/linux/qualcommbe/base-files/etc/mr47be_led.map
 new file mode 100644
-index 0000000..2deeb1e
+index 0000000..7192e97
 --- /dev/null
 +++ b/target/linux/qualcommbe/base-files/etc/mr47be_led.map
 @@ -0,0 +1,20 @@
@@ -71,15 +71,15 @@ index 0000000..2deeb1e
 +#   mr47be_ledd map lan2 2
 +#   service mr47be_led restart
 +1 wan 1
-+4 lan1 1
-+3 lan2 1
++4 lan3 1
++3 lan3 1
 +2 lan3 1
 diff --git a/target/linux/qualcommbe/base-files/usr/sbin/mr47be_ledd b/target/linux/qualcommbe/base-files/usr/sbin/mr47be_ledd
 new file mode 100755
-index 0000000..7932b4d
+index 0000000..ff45fe1
 --- /dev/null
 +++ b/target/linux/qualcommbe/base-files/usr/sbin/mr47be_ledd
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,235 @@
 +#!/bin/sh
 +# mr47be_ledd - MR47BE V2 (IPQ5332 + entegre QCA8084) port LED servisi
 +#
@@ -114,9 +114,10 @@ index 0000000..7932b4d
 +	echo $(( 0x$_t ))
 +}
 +
++# 1 = link, 0 = no link, 2 = unreadable (callers must leave the LED alone)
 +phy_link(){
-+	_v=$(mdio "$BUS" phy "$1" raw 1 2>/dev/null) || return 1
-+	_h=$(hexval "$_v") || return 1
++	_v=$(mdio "$BUS" phy "$1" raw 1 2>/dev/null) || return 2
++	_h=$(hexval "$_v") || return 2
 +	echo $(( (_h >> 2) & 1 ))
 +}
 +
@@ -249,6 +250,41 @@ index 0000000..7932b4d
 +	echo "phy1 LED kayitlari fabrika degerine donduruldu"
 +}
 +
++# One panel LED may be mapped to several PHYs: on if any of them has link.
++# A PHY that cannot be read must not switch the LED off.
++led_poll(){
++	_st=0
++	_act=0
++	for _m in $(map_lines | awk -v L="$1" '$2==L{print $1}'); do
++		_l=$(phy_link "$_m")
++		[ "$_l" = "2" ] && continue
++		if [ "$_l" = "1" ]; then
++			_st=1
++			_t=$(phy_tx "$_m"); [ -n "$_t" ] || _t=0
++			_p=$(cat "/tmp/.mr47be_led.tx.$_m" 2>/dev/null)
++			[ -n "$_p" ] || _p=$_t
++			[ "$_t" != "$_p" ] && _act=1
++			echo "$_t" > "/tmp/.mr47be_led.tx.$_m"
++		elif [ "$_st" = "0" ]; then
++			_st=2
++		fi
++	done
++	[ "$_st" = "0" ] && return 0
++	[ "$_st" = "2" ] && { led_set "$1" 0; return 0; }
++	[ "$_act" = "1" ] && { led_set "$1" 0; sleep "$BLINK"; }
++	led_set "$1" 1
++}
++
++phy_leds_poll(){
++	map_lines | while read -r _phy _led _idx; do
++		[ -n "$_phy" ] && [ -n "$_idx" ] || continue
++		[ "$_idx" = "0" ] && continue
++		_l=$(phy_link "$_phy")
++		[ "$_l" = "2" ] && continue
++		phyled_set "$_phy" "$_idx" "$_l"
++	done
++}
++
 +run_daemon(){
 +	log "daemon basladi (bus=$BUS map=$MAP)"
 +	# v100: acilista internet gelene kadar turuncu, yesil sonuk.
@@ -258,31 +294,11 @@ index 0000000..7932b4d
 +	power_led
 +	_pc=0
 +	while true; do
-+		map_lines | while read -r _phy _led _idx; do
-+			[ -n "$_phy" ] && [ -n "$_led" ] || continue
-+			_idx=${_idx:-$PHYLED}
-+			_l=$(phy_link "$_phy")
-+			if [ "$_l" != "1" ]; then
-+				led_set "$_led" 0
-+				phyled_set "$_phy" "$_idx" 0
-+				continue
-+			fi
-+			_t=$(phy_tx "$_phy")
-+			_p=$(cat "/tmp/.mr47be_led.tx.$_phy" 2>/dev/null)
-+			[ -n "$_p" ] || _p=$_t
-+			if [ "$_t" != "$_p" ]; then
-+				# trafik var: kisa kirpma
-+				led_set "$_led" 0
-+				phyled_set "$_phy" "$_idx" 0
-+				sleep "$BLINK"
-+				led_set "$_led" 1
-+				phyled_set "$_phy" "$_idx" 1
-+				echo "$_t" > "/tmp/.mr47be_led.tx.$_phy"
-+			else
-+				led_set "$_led" 1
-+				phyled_set "$_phy" "$_idx" 1
-+			fi
++		for _led in $(map_lines | awk '{print $2}' | sort -u); do
++			[ -n "$_led" ] || continue
++			led_poll "$_led"
 +		done
++		phy_leds_poll
 +		_pc=$(( _pc + 1 ))
 +		[ "$_pc" -ge 5 ] && { _pc=0; power_led; }
 +		sleep "$POLL"
@@ -2170,10 +2186,10 @@ index 0000000..704cbbf
 +};
 diff --git a/target/linux/qualcommbe/dts/ipq5332-mr47be-v2.dts b/target/linux/qualcommbe/dts/ipq5332-mr47be-v2.dts
 new file mode 100644
-index 0000000..0d4a960
+index 0000000..95ec305
 --- /dev/null
 +++ b/target/linux/qualcommbe/dts/ipq5332-mr47be-v2.dts
-@@ -0,0 +1,1196 @@
+@@ -0,0 +1,1162 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
 +//
 +// Mercusys MR47BE V2 - IPQ5332 AP-MI01.6 based Wi-Fi 7 tri-band router
@@ -2319,36 +2335,12 @@ index 0000000..0d4a960
 +				default-state = "off";
 +			};
 +
-+			/* v28: LED eslesmesi GERI EKLENDI.
-+			 * Kaynaklar: uretim DTB'si (dtb_0x39a191) ve vendor GPL
-+			 * ipq5332-mi01.6.dts -> wan=31 lan1=24 lan2=39 lan3=32
-+			 * green=33 orange=34.
-+			 * Canli olcum (v27): gpio32=LAN3 konum LED'i, gpio33=one panel yesil,
-+			 * gpio34=turuncu -> 3/3 ortusuyor. gpio31 (wan) ise v27'de LED
-+			 * class ile yuksek surulmesine ragmen panelde yanmiyor; yani bu
-+			 * kartta DTB eslesmesi hardware'da birebir degil. Bu yuzden lan1/
-+			 * lan2 LED'leri "en iyi tahmin" olarak geri geliyor ve
-+			 * /etc/init.d/mr47be_led ile port->LED eslesmesi calisma aninda
-+			 * duzeltilebilir (/etc/mr47be_led.map).
-+			 * leds_pins: gpio24 ve gpio39, calisan gpio32 ile ayni pad
-+			 * ayarini (8mA + bias-pull-down) aliyor. */
-+
-+			led@24 {
-+				label = "lan1";
-+				gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>;
-+				default-state = "off";
-+			};
-+
-+			led@39 {
-+				label = "lan2";
-+				gpios = <&tlmm 39 GPIO_ACTIVE_HIGH>;
-+				default-state = "off";
-+			};
++			/* lan1/lan2: this board has no LED pin for these two ports. */
 +
 +			led@32 {
 +				label = "lan3";
 +				gpios = <&tlmm 32 GPIO_ACTIVE_HIGH>;
-+				default-state = "off";
++				default-state = "on";
 +			};
 +
 +			led_sys_green: led@33 {
@@ -2422,20 +2414,6 @@ index 0000000..0d4a960
 +	};
 +
 +	leds_pins: leds_pinmux {
-+		led_lan1 {
-+			pins = "gpio24";
-+			function = "gpio";
-+			drive-strength = <8>;
-+			bias-pull-down;
-+		};
-+
-+		led_lan2 {
-+			pins = "gpio39";
-+			function = "gpio";
-+			drive-strength = <8>;
-+			bias-pull-down;
-+		};
-+
 +		led_wan {
 +			pins = "gpio31";
 +			function = "gpio";
@@ -2881,14 +2859,18 @@ index 0000000..0d4a960
 +			 * fixed-link olur. Tasimayi die icinde fabric yapar; link
 +			 * durumu hukumcu degil, DSA-GUARD pinger'i hukum verir.
 +			 * fixed-link ALTI-DUGUMU en sonda olmali. */
++			/* v103f: WAN artik fixed-link DEGIL. port1'in arkasinda
++			 * gercek EPHY1 (MDIO 1) var ve &phy_wan bos (xgmac1
++			 * fixed-link 2500 kullaniyor, phy-handle'i yok).
++			 * v103d'de fixed-link yuzunden "wan" sahte 2.5G link
++			 * gosteriyordu -> PPPoE PADO cevapsiz kaliyordu.
++			 * Standart DSA modeli: WAN bir kullanici portu, PPPoE
++			 * 'wan' netdev'i uzerinden CPU port5'e tag'lenerek gider. */
 +			port@1 {
 +				reg = <1>;
 +				label = "wan";
 +				phy-mode = "internal";
-+				fixed-link {
-+					speed = <2500>;
-+					full-duplex;
-+				};
++				phy-handle = <&phy_wan>;
 +			};
 +
 +			port@2 {
@@ -4590,10 +4572,10 @@ index 0000000..be949fa
 +};
 diff --git a/target/linux/qualcommbe/files/drivers/net/dsa/qca/qca8386.c b/target/linux/qualcommbe/files/drivers/net/dsa/qca/qca8386.c
 new file mode 100644
-index 0000000..443122d
+index 0000000..273c5ff
 --- /dev/null
 +++ b/target/linux/qualcommbe/files/drivers/net/dsa/qca/qca8386.c
-@@ -0,0 +1,1361 @@
+@@ -0,0 +1,1380 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * qca8386.c - DSA driver for the Qualcomm QCA8386 ("Manhattan"/MHT) switch
@@ -5279,6 +5261,11 @@ index 0000000..443122d
 +	return DSA_TAG_PROTO_QCA;
 +}
 +
++static bool noreset;
++module_param(noreset, bool, 0444);
++MODULE_PARM_DESC(noreset,
++	"Skip the switch-core/MAC reset pulse (the die was already brought up in switch mode by mr47be-die-switch; the reset kills the die's internal WAN path port0<->port1 until the next power cycle)");
++
 +static int qca8386_setup(struct dsa_switch *ds)
 +{
 +	struct qca8386_priv *priv = ds->priv;
@@ -5313,14 +5300,19 @@ index 0000000..443122d
 +	 * core is still held in reset at this stage: its registers read back 0
 +	 * and writes are silently dropped (the MDIO window itself works - the
 +	 * chip ID register reads correctly). */
-+	ret = reset_control_bulk_reset(QCA8386_NUM_RESETS, priv->resets);
-+	if (ret) {
-+		dev_err(priv->dev, "failed to reset switch core: %d\n", ret);
-+		return ret;
-+	}
++	if (!noreset) {
++		ret = reset_control_bulk_reset(QCA8386_NUM_RESETS, priv->resets);
++		if (ret) {
++			dev_err(priv->dev, "failed to reset switch core: %d\n", ret);
++			return ret;
++		}
 +
-+	/* The core needs a moment before it answers on the register bus. */
-+	usleep_range(1000, 2000);
++		/* The core needs a moment before it answers on the register bus. */
++		usleep_range(1000, 2000);
++	} else {
++		dev_info(priv->dev,
++			 "noreset=1: core/MAC reset skipped (die already in switch mode)\n");
++	}
 +
 +	/* Ungate the datapath. Nothing else in the tree consumes these, so
 +	 * without this clk_disable_unused() switches them off again shortly
@@ -5350,7 +5342,11 @@ index 0000000..443122d
 +	/* Start from a clean slate: no port forwards anywhere, and every user
 +	 * port's MAC is off until DSA enables it.
 +	 */
-+	dsa_switch_for_each_port(dp, ds) {
++	/* Only clear the lookup mask of the user ports DSA is going to bridge.
++	 * Ports 0 and 1 are the die's internal WAN path (PCS0 <-> PHY1); their
++	 * masks are programmed by mr47be-die-switch and zeroing them kills WAN
++	 * until the next power cycle.  Port 5 (CPU) keeps the service's mask. */
++	dsa_switch_for_each_user_port(dp, ds) {
 +		ret = qca8386_rmw(priv, QCA8386_PORT_LOOKUP_CTRL(dp->index),
 +				  QCA8386_PORT_LOOKUP_MEMBER, 0);
 +		if (ret)
@@ -5360,14 +5356,19 @@ index 0000000..443122d
 +	dsa_switch_for_each_user_port(dp, ds)
 +		qca8386_port_set_status(priv, dp->index, 0);
 +
-+	/* Flood unknown unicast/multicast/broadcast/IGMP to the CPU port. */
-+	ret = qca8386_write(priv, QCA8386_REG_GLOBAL_FW_CTRL1,
-+			    FIELD_PREP(QCA8386_FW_CTRL1_IGMP_DP_MASK, dsa_cpu_ports(ds)) |
-+			    FIELD_PREP(QCA8386_FW_CTRL1_BC_DP_MASK, dsa_cpu_ports(ds)) |
-+			    FIELD_PREP(QCA8386_FW_CTRL1_MC_DP_MASK, dsa_cpu_ports(ds)) |
-+			    FIELD_PREP(QCA8386_FW_CTRL1_UC_DP_MASK, dsa_cpu_ports(ds)));
-+	if (ret)
-+		return ret;
++	/* Do NOT touch GLOBAL_FW_CTRL1 here.
++	 *
++	 * The same die also carries the WAN path (PCS0 <-> PHY1).  The service
++	 * programs the flood masks for all six ports (FW1=0x3d3f3d3d) so that
++	 * PPPoE discovery and DHCP broadcasts can leave the WAN jack.  Writing
++	 * this register wholesale with the CPU-port mask replaces those masks
++	 * with 0x20<<field, which makes the switch drop every broadcast coming
++	 * from port0: p1_tx stays 0, PPPoE never gets an address, and the WAN
++	 * stays dead until the next power cycle.
++	 *
++	 * DSA itself does not need the write: the service's masks already
++	 * include the CPU port (bit 5) for BC/MC/UC/IGMP.
++	 */
 +
 +	/* Standalone user ports: each one talks only to the CPU port, and the
 +	 * CPU port is a member of each of them. Also give every port a default
@@ -5990,10 +5991,10 @@ index 0000000..6c47051
 +TARGET_DEVICES += mercusys_mr47be-v2
 diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds b/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds
 new file mode 100644
-index 0000000..6a16c9d
+index 0000000..06b45a9
 --- /dev/null
 +++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,33 @@
 +#
 +# Copyright (C) 2015 OpenWrt.org
 +#
@@ -6009,17 +6010,15 @@ index 0000000..6a16c9d
 +	ucidef_set_led_wlan "wifi" "wifi" "blue:wlan" "phy0radio"
 +	;;
 +mercusys,mr47be-v2)
-+	/* v28: port LED'leri per-port link/activity bilgisiyle
-+	 * /etc/init.d/mr47be_led servisi tarafindan suruluyor.
-+	 * DSA profili kapali oldugu icin 'lan'/'wan' netdev trigger'i port
-+	 * bazli link vermiyor ve LAN3 bridge aktivitesiyle piri piriyordu;
-+	 * bu yuzden port LED'leri trigger'siz (none) varsayilan duruma
-+	 * alindi. lan3 varsayilan acik birakilir: servis calismazsa bile
-+	 * LED kaybolmaz (servis baglanti varsa kapatir, trafikte kirpar).
-+	 * Guc LED'i (sys_green/sys_orange) davranisi degistirilmedi. */
++	# v28: port LED'leri per-port link/activity bilgisiyle
++	# /etc/init.d/mr47be_led servisi tarafindan suruluyor.
++	# DSA profili kapali oldugu icin 'lan'/'wan' netdev trigger'i port
++	# bazli link vermiyor ve LAN3 bridge aktivitesiyle piri piriyordu;
++	# bu yuzden port LED'leri trigger'siz (none) varsayilan duruma
++	# alindi. lan3 varsayilan acik birakilir: servis calismazsa bile
++	# LED kaybolmaz (servis baglanti varsa kapatir, trafikte kirpar).
++	# Guc LED'i (sys_green/sys_orange) davranisi degistirilmedi.
 +	ucidef_set_led_default "wan" "WAN" "wan" "0"
-+	ucidef_set_led_default "lan1" "LAN1" "lan1" "0"
-+	ucidef_set_led_default "lan2" "LAN2" "lan2" "0"
 +	ucidef_set_led_default "lan3" "LAN3" "lan3" "1"
 +	ucidef_set_led_default "power" "POWER" "sys_green" "1"
 +	ucidef_set_led_default "power_orange" "POWER_ORANGE" "sys_orange" "0"
@@ -6600,10 +6599,10 @@ index 0000000..fc041a7
 +exit 0
 diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/96-mr47be-wan-fix b/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/96-mr47be-wan-fix
 new file mode 100644
-index 0000000..927b88a
+index 0000000..8e1138d
 --- /dev/null
 +++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/96-mr47be-wan-fix
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,71 @@
 +#!/bin/sh
 +# MR47BE V2 - v27 WAN config migration (runs once after sysupgrade).
 +#
@@ -6657,6 +6656,21 @@ index 0000000..927b88a
 +#    whether the gmac1 -> wan rename actually succeeded, so we do not hardcode
 +#    it here.
 +
++# 4) v105: WAN MAC'i artik netifd uygulamiyor. Interface-level macaddr,
++#    netifd her "up"ta yeniden uygulandiginda QCA8084 WAN die port1 yuzunu
++#    olduruyordu (link UP + carrier=1 ama phy1 tx=0 -> DHCP/PPPoE IP almaz,
++#    ancak reboot duzeltir).  Degeri dosyaya tasi, uci'den kaldir.
++if uci -q get network.wan.macaddr >/dev/null 2>&1; then
++	_wm=$(uci -q get network.wan.macaddr)
++	case "$_wm" in
++	[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F])
++		[ -s /etc/mr47be-wan.mac ] || printf '%s\n' "$_wm" > /etc/mr47be-wan.mac
++		uci -q delete network.wan.macaddr
++		_changed=1
++		;;
++	esac
++fi
++
 +[ "$_changed" = 1 ] && uci commit network
 +
 +exit 0
@@ -6678,10 +6692,10 @@ index 0000000..d57bf08
 +exit 0
 diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/98-mr47be-mac b/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/98-mr47be-mac
 new file mode 100755
-index 0000000..c49fcfb
+index 0000000..c6c4ed8
 --- /dev/null
 +++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/uci-defaults/98-mr47be-mac
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,101 @@
 +#!/bin/sh
 +# MR47BE V2: in the stock firmware the MAC is kept only in the 'default-mac'
 +# file (6 raw bytes) inside the tp_data UBIFS. ART 0x0 is empty (FF).
@@ -6702,8 +6716,15 @@ index 0000000..c49fcfb
 +	return 1
 +}
 +
-+mac=$(uci -q get network.wan.macaddr)
++# v105: MAC artik /etc/mr47be-wan.mac dosyasinda tutulur; netifd'e
++# (network.wan.macaddr) YAZILMAZ.  Aksi halde netifd her "up"ta MAC'i
++# yeniden uygular ve QCA8084 WAN die port1 yuzu olur (link var, phy1 tx=0,
++# DHCP/PPPoE IP almaz, ancak reboot duzeltir).
++mac=$(tr -d ' \n' < /etc/mr47be-wan.mac 2>/dev/null)
 +valid_mac "$mac" && exit 0
++# yukseltmeden gelen deger varsa onu koru (kullanici override'i olabilir)
++mac=$(uci -q get network.wan.macaddr)
++valid_mac "$mac" || mac=
 +
 +mtdnum=
 +while read -r dev size erase name; do
@@ -6744,7 +6765,11 @@ index 0000000..c49fcfb
 +
 +lan_mac=$(macaddr_add "$mac" 1)
 +
-+[ -n "$(uci -q get network.wan)" ] && uci set network.wan.macaddr="$mac"
++printf '%s\n' "$mac" > /etc/mr47be-wan.mac
++# v105: MAC dosyasi sysupgrade'da korunsun (yoksa yeni surumde MAC kaybolur)
++grep -qx '/etc/mr47be-wan.mac' /etc/sysupgrade.conf 2>/dev/null || \
++	printf '%s\n' '/etc/mr47be-wan.mac' >> /etc/sysupgrade.conf
++uci -q delete network.wan.macaddr
 +[ -n "$(uci -q get network.lan)" ] && uci set network.lan.macaddr="$lan_mac"
 +
 +# v16: also push the MAC onto the device itself (gmac1 for the WAN path), so
