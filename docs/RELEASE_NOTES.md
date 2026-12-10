@@ -277,7 +277,10 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
 
 Stock-to-OpenWrt transition **is** attached to this release: it is the same
 `…-transition.bin` for stock 1.1.11 and for the newer 1.2.x builds, so nobody has
-to downgrade first.
+to downgrade first. The block is a **stock-to-stock** downgrade only: a unit on
+1.2.x cannot install 1.1.11 from the stock web UI. It does not affect this image,
+and it is not a one-way door — stock is never erased, `fw_setenv tp_boot_idx 0`
+boots it again.
 
 Verified on hardware (2026-12-09): boot OK on 6.18.66, all three radios up
 (2.4 GHz 26 dBm, 5 GHz 23 dBm, 6 GHz 24 dBm / 320 MHz), first-boot filter

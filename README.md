@@ -298,7 +298,10 @@ Protocol changes, cable re-plugs and `network reload` no longer leave the WAN
 port in a state where it links at 2.5 Gb/s but forwards nothing.
 
 The transition image is accepted by the stock web UI on **1.1.11** and on the
-newer **1.2.x** builds — no downgrade step. The upgrade and recovery procedures
+newer **1.2.x** builds — no downgrade step. What Mercusys blocks is a
+**stock-to-stock** downgrade (a unit on 1.2.x cannot install 1.1.11 from the
+stock web UI); the transition image is not affected. Stock stays in its own UBI
+slot, so `fw_setenv tp_boot_idx 0` boots it again. The upgrade and recovery procedures
 are in [INSTALL_EN.md](INSTALL_EN.md) / [KURULUM_TR.md](KURULUM_TR.md).
 
 ---

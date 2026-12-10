@@ -73,9 +73,11 @@
 transition image is accepted by the stock web UI on either one.
 
 > [!TIP]
-> You do **not** need to downgrade first — Mercusys does not let the stock web UI
-> install an older build anyway. Upload the transition image on the version you
-> already have.
+> You do **not** need to downgrade first. What Mercusys blocks is a **stock-to-stock**
+> downgrade: a unit already on 1.2.x cannot go back to 1.1.11 from the stock web UI.
+> That has nothing to do with this image — the same transition file is accepted on
+> whichever stock build you have. The other direction always works as well: stock is
+> never erased, so `fw_setenv tp_boot_idx 0` boots it again.
 
 ---
 

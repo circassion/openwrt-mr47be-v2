@@ -73,8 +73,10 @@
 her iki sürümde de stok web arayüzü tarafından kabul ediliyor.
 
 > [!TIP]
-> Önce düşürmen gerekmiyor — stok arayüz eski sürümü zaten kurmuyor (Mercusys
-> geri dönüşü kapatmış). Geçiş imajını cihazdaki sürümün üzerine yükle.
+> Önce düşürmen gerekmiyor. Mercusys'in kapattığı şey **stok → stok** geri dönüş:
+> 1.2.x'e geçmiş bir cihaz stok arayüzden 1.1.11'e dönemez. Bunun geçiş imajıyla
+> ilgisi yok — imaj hangi stok sürümde olursan olsun kabul edilir. Stok silinmediği
+> için OpenWrt'ten stoka dönüş de her zaman var: `fw_setenv tp_boot_idx 0`.
 
 ---
 

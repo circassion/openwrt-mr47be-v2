@@ -76,9 +76,10 @@ Present because the build recipe includes them, idle by default: **SQM**,
 3. Upload the transition image and wait for the reboot (~2 min).
 4. OpenWrt comes up at **`http://192.168.1.1`**, user `root`, empty password.
 
-Works from stock **1.1.11** and from the newer **1.2.x** builds. Mercusys does
-not allow installing an older stock build, so downgrading is not an option —
-and it is not needed: the same transition file is used on both.
+Works from stock **1.1.11** and from the newer **1.2.x** builds. The only thing
+Mercusys blocks is a **stock-to-stock** downgrade: a unit already on 1.2.x cannot
+install 1.1.11 from the stock web UI. That does not affect this image — it is the
+same file on both versions and no downgrade step is needed.
 
 The stock firmware is not erased: OpenWrt is written to `rootfs_1`, the stock
 system stays in the other UBI volume.
