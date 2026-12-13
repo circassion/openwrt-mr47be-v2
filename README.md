@@ -381,6 +381,7 @@ https://forum.openwrt.org/t/openwrt-on-the-mercusys-mr47be-v2-ipq5332-be9300-com
 - Hardware teardown & reverse-engineering analysis
 - https://github.com/morluto/rea reverse-engineering analysis
 - ACWIFI.NET - TP-LINK 7DR6560 teardown https://www.acwifi.net/26503.html
+- https://github.com/LycorisWave/openwrt-mr47be-v2
 ---
 
 📄 LICENSE
