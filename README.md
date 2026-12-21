@@ -108,20 +108,9 @@ Do not touch:(gpio)
 
 **Chipset Configuration:**
 - **CPU:** Qualcomm IPQ5332 (2x 2.5G MAC only)
-- **Switch:** QCA8386 (4-port 2.5G switch with 2 HSGMII interfaces) (Kernel 6.18.55/60/62)
+- **Switch:** QCA8386 (4-port 2.5G switch with 2 HSGMII interfaces) (Kernel 6.18.55/60/62/64/65/66/67)
 - **PHY:** QCA8084 (2.5G multi-gig PHY)
 
-**⚠️ Critical Bandwidth Limitation:** (Only 6.18.39 Kernel)
-The QCA8386 switch chip has only **2 HSGMII interfaces**, limiting total switch-to-CPU bandwidth to **5 Gbps**. While all 4 ports support 2.5G physically, they share this 5 Gbps aggregate bandwidth
-
-**Port Behavior:**
-- ✅ All 4 ports negotiate at 2.5G link speed
-- ️ Total throughput capped at 5 Gbps (hardware limitation)
-
-**Why QCA8386 instead of QCA8084?**  (Only 6.18.39 Kernel)
-The IPQ5332 CPU lacks 4x 2.5G MACs required for QCA8084 (which would provide 10 Gbps via USXGMII). QCA8386 is a cost-effective solution but sacrifices total bandwidth [[1]].
-
-**Reference:** Detailed analysis at [ACWIFI.NET - TP-LINK 7DR6560 teardown](https://www.acwifi.net/26503.html) (Chinese, technical deep-dive)
 
 #### 🔌 Physical Port Map & Link Requirements
 
@@ -129,13 +118,6 @@ The IPQ5332 CPU lacks 4x 2.5G MACs required for QCA8084 (which would provide 10 
    [ BACK PANEL VIEW (Left to Right) ]
 |  LAN 1  |  LAN 2  |  LAN 3  |   WAN   |
 |  2.5G   |   2.5G  |   2.5G  |  2.5G   |
-
-```
-
-#### 🛠️ Strict Port Negotiation Rules (Current Build)
-*   **WAN Port:** **MUST** be connected to a 2.5G upstream source. Connecting to a 2.5/1G modem/router 
-*   **LAN 1:** **MUST** be connected to a 2.5G client device. 
-*   **LAN 2 & LAN 3:** **MUST** be connected to 2.5/1G client devices. Multi-gig (2.5G/5G/10G) 
 
 ```
 
@@ -163,30 +145,7 @@ LEDs POWER — ( Red/Orange/ Green)
 LEDs(Ethernet) — LAN3
 
 ```
-- **LuCI Port Status Visibility (QCA8386/QCA8084):** 
-  LAN2 and LAN3 ports are fully functional at the hardware level (clients successfully obtain DHCP leases and pass traffic). However, they do not appear in the LuCI "Port Status" widget. 
-  **Root Cause:** The current Device Tree (DTS) configuration aggregates the switch ports under a single `lan` interface without exposing them as individual labeled DSA slave ports (e.g., `lan1`, `lan2`). The QCA8386 switch handles Layer-2 traffic in hardware transparently. 
-  **Impact:** UI display limitation only. No impact on actual routing, switching, or DHCP functionality. Future DTS updates will add proper `label` properties to restore per-port visibility in LuCI.
-**LuCI Port Status Widget Shows No LAN Ports**
 
-- **Hardware:** Qualcomm IPQ5332 + QCA8386 Switch + QCA8084 2.5G PHY
-- **Issue:** LAN/WAN ports do not appear in LuCI Port Status widget
-- **Root Cause:** QCA8386 DSA (Distributed Switch Architecture) slave interfaces are not properly defined in the Device Tree configuration. The switch operates in hardware bridging mode, exposing only a single `lan` interface to the kernel instead of individual port interfaces (lan1, lan2, lan3, wan).
-- **Impact:** 
-  - ✅ Ports are **fully functional** at hardware level (DHCP, routing, switching work)
-  - ❌ LuCI cannot display per-port statistics or link status
-  - ⚠️ Port-specific configurations (VLAN, speed limits) cannot be managed via LuCI
-
-- **Workaround:** 
-  - Verify port activity via SSH: `cat /sys/class/net/lan/statistics/rx_packets`
-          'ubus call network.device status'
-
-  - Check DHCP leases to confirm client connectivity
-  - Physical port functionality is not affected
-
-- **Fix Required:** Device Tree Source (DTS)
-
-```
 📥 Installation (TFTP RAM Boot)
 ⚠️ Warning: This method is temporary. The device will revert to stock firmware after reboot. Permanent flashing is not recommended yet.
 
@@ -279,7 +238,7 @@ cd openwrt-mr47be-v2
 ./lede/build.sh
 ```
 
-Vendor Wi-Fi firmware and the stock 1.1.11 transition payload are not
+Vendor Wi-Fi firmware and the stock 1.1.11 or 1.2 transition payload are not
 distributed; see [build/README.md](build/README.md) for details.
 
 ---
