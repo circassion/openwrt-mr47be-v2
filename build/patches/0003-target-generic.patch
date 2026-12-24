@@ -1,1776 +1,252 @@
-diff --git a/target/linux/generic/backport-6.18/438-v7.3-mtd-spinand-Do-not-update-the-QE-bit-on-devices-without-one.patch b/target/linux/generic/backport-6.18/438-v7.3-mtd-spinand-Do-not-update-the-QE-bit-on-devices-without-one.patch
+diff --git a/target/linux/generic/backport-6.18/786-01-v7.4-net-phy-add-phy_detach_internal-helper.patch b/target/linux/generic/backport-6.18/786-01-v7.4-net-phy-add-phy_detach_internal-helper.patch
+index 3b980db..5761408 100644
+--- a/target/linux/generic/backport-6.18/786-01-v7.4-net-phy-add-phy_detach_internal-helper.patch
++++ b/target/linux/generic/backport-6.18/786-01-v7.4-net-phy-add-phy_detach_internal-helper.patch
+@@ -19,7 +19,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
+ ---
+ --- a/drivers/net/phy/phy_device.c
+ +++ b/drivers/net/phy/phy_device.c
+-@@ -1612,6 +1612,95 @@ static bool phy_drv_supports_irq(const s
++@@ -1612,6 +1612,95 @@
+  }
+  
+  /**
+@@ -115,7 +115,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
+   * phy_attach_direct - attach a network device to a given PHY device pointer
+   * @dev: network device to attach
+   * @phydev: Pointer to phy_device to attach
+-@@ -1821,83 +1910,6 @@ struct phy_device *phy_attach(struct net
++@@ -1821,88 +1910,6 @@
+  }
+  EXPORT_SYMBOL(phy_attach);
+  
+@@ -151,7 +151,12 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
+ -	if (dev) {
+ -		struct hwtstamp_provider *hwprov;
+ -
+--		hwprov = rtnl_dereference(dev->hwprov);
++-		/* Drivers may detach without RTNL while dev is unregistered,
++-		 * but then nothing else can reach hwprov.
++-		 */
++-		hwprov = rcu_dereference_protected(dev->hwprov,
++-						   lockdep_rtnl_is_held() ||
++-						   dev->reg_state != NETREG_REGISTERED);
+ -		/* Disable timestamp if it is the one selected */
+ -		if (hwprov && hwprov->phydev == phydev) {
+ -			rcu_assign_pointer(dev->hwprov, NULL);
+@@ -198,4 +203,4 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
+ -
+  int phy_suspend(struct phy_device *phydev)
+  {
+- 	struct net_device *netdev = phydev->attached_dev;
++ 	struct net_device *netdev = phydev->attached_dev;
+\ No newline at end of file
+diff --git a/target/linux/generic/backport-6.18/856-02-v7.3-xhci-prevent-endpoint-recovery-after-roothub-disconnect.patch b/target/linux/generic/backport-6.18/856-02-v7.3-xhci-prevent-endpoint-recovery-after-roothub-disconnect.patch
 deleted file mode 100644
-index 6e92d45..0000000
---- a/target/linux/generic/backport-6.18/438-v7.3-mtd-spinand-Do-not-update-the-QE-bit-on-devices-without-one.patch
+index 04d61f6..0000000
+--- a/target/linux/generic/backport-6.18/856-02-v7.3-xhci-prevent-endpoint-recovery-after-roothub-disconnect.patch
 +++ /dev/null
-@@ -1,71 +0,0 @@
--From 1c1a342aceec79528b3ba51f376eca2be5928fe7 Mon Sep 17 00:00:00 2001
--From: Sagnik Sasmal <sagnik@sagnik.me>
--Date: Thu, 10 Sep 2026 22:44:05 +0000
--Subject: mtd: spinand: Do not update the QE bit on devices without one
+@@ -1,70 +0,0 @@
+-From 042aad8d0db6607ac9789fc43b6221909bd6a3bc Mon Sep 17 00:00:00 2001
+-From: Mathias Nyman <mathias.nyman@linux.intel.com>
+-Date: Thu, 6 Aug 2026 17:21:00 +0300
+-Subject: [PATCH 2/3] xhci: prevent endpoint recovery after roothub disconnect
 -
--Commit be0b86c648bf ("mtd: spinand: Gather all the bus interface
--steps in one single function") moved quad-enable setup into
--spinand_configure_chip(). The new code only determines whether quad
--mode is needed when SPINAND_HAS_QE_BIT is set, but calls
--spinand_init_quad_enable() unconditionally. This clears configuration
--register bit 0 on devices without a QE bit.
+-Prevent transfer retry and endpoint recovery if the device or its parent
+-disconnected from the roothub. Just like link error case.
 -
--That bit is not universally a QE bit. On the Winbond W25N02KV it is
--H-DIS, which disables the active-low HOLD function. Clearing H-DIS
--enables HOLD during single and dual I/O operations. If IO3 is not kept
--high, the flash can pause a command and ignore clock and data.
+-There is a suspicion some xHC controllers may stop processing endpoint
+-related commands after the last USB device disconnects from the host.
 -
--H-DIS is not restored by the FFh reset command, allowing the incorrect
--state to survive an SoC warm reboot while the flash remains powered.
+-Disconnect often causes transaction errors, xhci driver tries to (soft)
+-reset and restart the endpoint to recover it.
+-Hub driver again will cancel all pending URBs once disconnect is detected,
+-stopping the endpoint right after (soft) reset restarted it.
+-xHC controller sometimes fail to complete the stop endpoint command,
+-leading to driver timing out, and tearing down xhci
 -
--Before the refactoring, spinand_init_quad_enable() returned without
--touching the configuration register on devices without
--SPINAND_HAS_QE_BIT. Restore that behavior by only calling the helper
--when the flag is set.
+-Prevent extra endpoint (soft) reset after xhci driver is aware of the
+-parent roothub port disconnect.
 -
--Return zero explicitly once SSDR configuration completes, as all errors
--are returned immediately. This avoids returning an uninitialized value
--when neither optional configuration step runs.
--
--The regression was reproduced on a JioRouter JIDU6401 with an MT7986
--SoC and a W25N02KV. With Linux 6.18.44, sysupgrade failed and the
--following warm reboot hung in BL2. With this change applied, both
--sysupgrade and warm reboot completed successfully.
--
--Fixes: be0b86c648bf ("mtd: spinand: Gather all the bus interface steps in one single function")
--Cc: stable@vger.kernel.org
--Suggested-by: Miquel Raynal <miquel.raynal@bootlin.com>
--Assisted-by: LLM
--Signed-off-by: Sagnik Sasmal <sagnik@sagnik.me>
--Signed-off-by: Miquel Raynal <miquel.raynal@bootlin.com>
+-Tested-by: Xu Rao <raoxu@uniontech.com>
+-Signed-off-by: Mathias Nyman <mathias.nyman@linux.intel.com>
+-Link: https://patch.msgid.link/20260806142113.2436238-5-mathias.nyman@linux.intel.com
+-Signed-off-by: Greg Kroah-Hartman <gregkh@linuxfoundation.org>
 ----
-- drivers/mtd/nand/spi/core.c | 10 +++++-----
-- 1 file changed, 5 insertions(+), 5 deletions(-)
--
----- a/drivers/mtd/nand/spi/core.c
--+++ b/drivers/mtd/nand/spi/core.c
--@@ -1494,11 +1494,11 @@ static int spinand_configure_chip(struct
-- 		    spinand->ssdr_op_templates.write_cache->data.buswidth == 4 ||
-- 		    spinand->ssdr_op_templates.update_cache->data.buswidth == 4)
-- 			quad_enable = true;
---	}
+---- a/drivers/usb/host/xhci.h
+-+++ b/drivers/usb/host/xhci.h
+-@@ -1462,6 +1462,7 @@ struct xhci_port {
+- 	struct xhci_hub		*rhub;
+- 	struct xhci_port_cap	*port_cap;
+- 	unsigned int		link_inactive:1;
+-+	unsigned int		connected:1;
+- 	unsigned int		lpm_incapable:1;
+- 	unsigned long		resume_timestamp;
+- 	bool			rexit_active;
+---- a/drivers/usb/host/xhci-ring.c
+-+++ b/drivers/usb/host/xhci-ring.c
+-@@ -1001,14 +1001,16 @@ static int xhci_handle_halted_endpoint(s
+- 				struct xhci_td *td,
+- 				enum xhci_ep_reset_type reset_type)
+- {
+-+	struct xhci_port *rhub_port = ep->vdev->rhub_port;
+- 	unsigned int slot_id = ep->vdev->slot_id;
+- 	int err;
 - 
---	ret = spinand_init_quad_enable(spinand, quad_enable);
---	if (ret)
---		return ret;
--+		ret = spinand_init_quad_enable(spinand, quad_enable);
--+		if (ret)
--+			return ret;
+- 	/*
+--	 * Avoid resetting endpoint if link is inactive. Can cause host hang.
+--	 * Device will be reset soon to recover the link so don't do anything
+-+	 * Avoid resetting endpoint if link is inactive or device disonnected.
+-+	 * Can cause host hang.
+-+	 * Device will be reset to recover an inactive link, so don't do anything
+- 	 */
+--	if (ep->vdev->rhub_port->link_inactive)
+-+	if (rhub_port->link_inactive || !rhub_port->connected)
+- 		return -ENODEV;
+- 
+- 	/* add td to cancelled list and let reset ep handler take care of it */
+-@@ -2068,8 +2070,10 @@ static void handle_port_status(struct xh
+- 	 * Tag broken links to avoid retries while hub driver sorts it out.
+- 	 * Link status is not relible while port is in reset.
+- 	 */
+--	if (!(portsc & PORT_RESET))
+-+	if (!(portsc & PORT_RESET)) {
+- 		port->link_inactive = (pls == XDEV_INACTIVE);
+-+		port->connected = !!(portsc & PORT_CONNECT);
 -+	}
 - 
-- 	if (spinand->configure_chip) {
-- 		ret = spinand->configure_chip(spinand, SSDR);
--@@ -1506,7 +1506,7 @@ static int spinand_configure_chip(struct
-- 			return ret;
+- 	if ((portsc & PORT_PLC) && (portsc & PORT_PLS_MASK) == XDEV_RESUME) {
+- 		xhci_dbg(xhci, "port resume event for port %d\n", port_id);
+diff --git a/target/linux/generic/backport-6.18/856-03-v7.3-xhci-avoid-xhc-endpoint-changes-after-disconnect-or-link-error.patch b/target/linux/generic/backport-6.18/856-03-v7.3-xhci-avoid-xhc-endpoint-changes-after-disconnect-or-link-error.patch
+deleted file mode 100644
+index b5256b8..0000000
+--- a/target/linux/generic/backport-6.18/856-03-v7.3-xhci-avoid-xhc-endpoint-changes-after-disconnect-or-link-error.patch
++++ /dev/null
+@@ -1,118 +0,0 @@
+-From 7e0ef4332ed9b70309fa1f22ec26a8c3c63686ea Mon Sep 17 00:00:00 2001
+-From: Mathias Nyman <mathias.nyman@linux.intel.com>
+-Date: Thu, 6 Aug 2026 17:21:01 +0300
+-Subject: [PATCH 3/3] xhci: avoid xHC endpoint changes after disconnect or link
+- error.
+-
+-Avoid all extra endpoint state changes after the roothub link
+-is lost due to disconnect or link error, and endpoint is known
+-to be in a non-running state.
+-
+-Rapid endpoint state changes involving endpoint reset, restart, and
+-stopping the endpoint have caused xHC failures to complete stop
+-endpoint command. xhci driver sees this as a fatal flaw and tears
+-down xhci.
+-
+-These endpoint state changes are normally part of recovery from
+-transaction errors or URB cancel.
+-In this case recovery is not needed.
+-
+-Add an endpoint state called EP_DROP_PENDING.
+-Set ep->ep_state |= EP_DROP_PENDING when an endpoint is found in a
+-halted or stopped non-running state, and the roothub link is
+-lost. Prevent endpoint from restarting.
+-
+-URB cancel doesn't need to stop the endpoint if EP_DROP_PENDONG is set.
+-URBs can be given back directly.
+-Endpoint is, and will remain stopped until it's dropped.
+-
+-Tested-by: Xu Rao <raoxu@uniontech.com>
+-Signed-off-by: Mathias Nyman <mathias.nyman@linux.intel.com>
+-Link: https://patch.msgid.link/20260806142113.2436238-6-mathias.nyman@linux.intel.com
+-Signed-off-by: Greg Kroah-Hartman <gregkh@linuxfoundation.org>
+-
+-Backported to 6.18: context only. This tree predates the BIT()
+-conversion of the endpoint state flags. No functional change from
+-upstream.
+----
+---- a/drivers/usb/host/xhci.c
+-+++ b/drivers/usb/host/xhci.c
+-@@ -1862,7 +1862,7 @@ static int xhci_urb_dequeue(struct usb_h
 - 	}
 - 
---	return ret;
--+	return 0;
+- 	/* In this case no commands are pending but the endpoint is stopped */
+--	if (ep->ep_state & EP_CLEARING_TT) {
+-+	if (ep->ep_state & (EP_CLEARING_TT | EP_DROP_PENDING)) {
+- 		/* and cancelled TDs can be given back right away */
+- 		xhci_dbg(xhci, "Invalidating TDs instantly on slot %d ep %d in state 0x%x\n",
+- 				urb->dev->slot_id, ep_index, ep->ep_state);
+-@@ -4092,6 +4092,9 @@ static int xhci_discover_or_reset_device
+- 	ret = 0;
+- 
+- command_cleanup:
+-+	for (i = 0; i < EP_CTX_PER_DEV; i++)
+-+		virt_dev->eps[i].ep_state &= ~EP_DROP_PENDING;
+-+
+- 	xhci_free_command(xhci, reset_device_cmd);
+- 	return ret;
 - }
+---- a/drivers/usb/host/xhci.h
+-+++ b/drivers/usb/host/xhci.h
+-@@ -665,6 +665,7 @@ struct xhci_virt_ep {
+- #define EP_SOFT_CLEAR_TOGGLE	(1 << 7)
+- /* usb_hub_clear_tt_buffer is in progress */
+- #define EP_CLEARING_TT		(1 << 8)
+-+#define EP_DROP_PENDING		(1 << 9) /* port disconnect or link error, don't restart */
+- 	/* ----  Related to URB cancellation ---- */
+- 	struct list_head	cancelled_td_list;
+- 	struct xhci_hcd		*xhci;
+---- a/drivers/usb/host/xhci-ring.c
+-+++ b/drivers/usb/host/xhci-ring.c
+-@@ -560,8 +560,8 @@ void xhci_ring_ep_doorbell(struct xhci_h
+- 	 * pointer command pending because the device can choose to start any
+- 	 * stream once the endpoint is on the HW schedule.
+- 	 */
+--	if ((ep_state & EP_STOP_CMD_PENDING) || (ep_state & SET_DEQ_PENDING) ||
+--	    (ep_state & EP_HALTED) || (ep_state & EP_CLEARING_TT))
+-+	if (ep_state & (EP_STOP_CMD_PENDING | SET_DEQ_PENDING | EP_HALTED |
+-+			EP_CLEARING_TT | EP_DROP_PENDING))
+- 		return;
 - 
-- static int spinand_init_flash(struct spinand_device *spinand)
-diff --git a/target/linux/generic/backport-6.18/439-v7.4-mtd-spi-nor-macronix-Restore-fallback-parameters-for.patch b/target/linux/generic/backport-6.18/439-v7.4-mtd-spi-nor-macronix-Restore-fallback-parameters-for.patch
-deleted file mode 100644
-index b88a94b..0000000
---- a/target/linux/generic/backport-6.18/439-v7.4-mtd-spi-nor-macronix-Restore-fallback-parameters-for.patch
-+++ /dev/null
-@@ -1,44 +0,0 @@
--From 01739ccea21b69818dc071096a249e6f84a6b13d Mon Sep 17 00:00:00 2001
--From: Cheng Ming Lin <chengminglin@mxic.com.tw>
--Date: Fri, 5 Jun 2026 16:48:37 +0800
--Subject: [PATCH] mtd: spi-nor: macronix: Restore fallback parameters for
-- MX25L12805D
--
--In a previous effort to drop flash_info fields and rely on SFDP, the
--static size and no_sfdp_flags were removed from the MX25L12805D entry
--(JEDEC ID 0xc22018).
--
--At that time, the legacy MX25L12805D was already EOL and unavailable
--for physical testing. Verification was inadvertently performed using
--the newer MX25L12833F, which shares the same JEDEC ID but supports
--SFDP. As a result, the probe succeeded during testing, leading to
--the mistaken removal of the fallback parameters.
--
--Since the actual MX25L12805D lacks SFDP support entirely, it strictly
--requires these static parameters.
--
--Restore .size = SZ_16M and .no_sfdp_flags = SECT_4K to this entry
--to fix the probe failure for the legacy part.
--
--Fixes: 947c86e481a0 ("mtd: spi-nor: macronix: Drop the redundant flash info fields")
--Cc: stable@vger.kernel.org
--Signed-off-by: Cheng Ming Lin <chengminglin@mxic.com.tw>
--Reviewed-by: Michael Walle <mwalle@kernel.org>
--Tested-by: Russell Senior <russell@personaltelco.net>
--Signed-off-by: Michael Walle <mwalle@kernel.org>
-----
-- drivers/mtd/spi-nor/macronix.c | 2 ++
-- 1 file changed, 2 insertions(+)
--
----- a/drivers/mtd/spi-nor/macronix.c
--+++ b/drivers/mtd/spi-nor/macronix.c
--@@ -132,7 +132,9 @@ static const struct flash_info macronix_
-- 	}, {
-- 		/* MX25L12805D */
-- 		.id = SNOR_ID(0xc2, 0x20, 0x18),
--+		.size = SZ_16M,
-- 		.flags = SPI_NOR_HAS_LOCK | SPI_NOR_4BIT_BP,
--+		.no_sfdp_flags = SECT_4K,
-- 	}, {
-- 		/* MX25L25635E, MX25L25645G */
-- 		.id = SNOR_ID(0xc2, 0x20, 0x19),
-diff --git a/target/linux/generic/backport-6.18/441-v7.4-spi-spi-qpic-snand-publish-the-ECC-context-to-snandc.patch b/target/linux/generic/backport-6.18/441-v7.4-spi-spi-qpic-snand-publish-the-ECC-context-to-snandc.patch
-index 5c2bb18..0cbea1e 100644
---- a/target/linux/generic/backport-6.18/441-v7.4-spi-spi-qpic-snand-publish-the-ECC-context-to-snandc.patch
-+++ b/target/linux/generic/backport-6.18/441-v7.4-spi-spi-qpic-snand-publish-the-ECC-context-to-snandc.patch
-@@ -62,12 +62,11 @@ Signed-off-by: Johan Alvarado <contact@c127.dev>
- Link: https://patch.msgid.link/20260911184416.109790-2-contact@c127.dev
- Signed-off-by: Mark Brown <broonie@kernel.org>
- ---
-- drivers/spi/spi-qpic-snand.c | 4 ++++
-- 1 file changed, 4 insertions(+)
-+[TEST073 refresh, 6.18.62] In 6.18.62 cleanup_ctx_pipelined() already defines the snandc local and frees oob_buf; the patch does NOT re-add the snandc definition, only the qspi->ecc=NULL line is placed before kfree(ecc_cfg). The qspi->ecc=ecc_cfg assignment in init_ctx was added unchanged.
- 
- --- a/drivers/spi/spi-qpic-snand.c
- +++ b/drivers/spi/spi-qpic-snand.c
--@@ -391,6 +391,8 @@ static int qcom_spi_ecc_init_ctx_pipelin
-+@@ -391,6 +391,8 @@
-  	dev_dbg(snandc->dev, "ECC strength: %u bits per %u bytes\n",
-  		ecc_cfg->strength, ecc_cfg->step_size);
-  
-@@ -76,13 +75,10 @@ Signed-off-by: Mark Brown <broonie@kernel.org>
-  	return 0;
-  
-  err_free_ecc_cfg:
--@@ -400,8 +402,10 @@ err_free_ecc_cfg:
+- 	trace_xhci_ring_ep_doorbell(slot_id, DB_VALUE(ep_index, stream_id));
+-@@ -1010,8 +1010,10 @@ static int xhci_handle_halted_endpoint(s
+- 	 * Can cause host hang.
+- 	 * Device will be reset to recover an inactive link, so don't do anything
+- 	 */
+--	if (rhub_port->link_inactive || !rhub_port->connected)
+-+	if (rhub_port->link_inactive || !rhub_port->connected) {
+-+		ep->ep_state |= EP_DROP_PENDING;
+- 		return -ENODEV;
+-+	}
 - 
-- static void qcom_spi_ecc_cleanup_ctx_pipelined(struct nand_device *nand)
-- {
--+	struct qcom_nand_controller *snandc = nand_to_qcom_snand(nand);
-- 	struct qpic_ecc *ecc_cfg = nand_to_ecc_ctx(nand);
-+@@ -407,6 +409,7 @@
-  
-+ 	kfree(snandc->qspi->oob_buf);
-+ 	snandc->qspi->oob_buf = NULL;
- +	snandc->qspi->ecc = NULL;
-  	kfree(ecc_cfg);
-  }
-diff --git a/target/linux/generic/backport-6.18/500-v6.19-ksmbd-server-avoid-busy-polling-in-accept-loop.patch b/target/linux/generic/backport-6.18/500-v6.19-ksmbd-server-avoid-busy-polling-in-accept-loop.patch
-deleted file mode 100644
-index be2f4e2..0000000
---- a/target/linux/generic/backport-6.18/500-v6.19-ksmbd-server-avoid-busy-polling-in-accept-loop.patch
-+++ /dev/null
-@@ -1,128 +0,0 @@
--From 3316a8fc840d82fad5efcf76ad0ea3f76fdca209 Mon Sep 17 00:00:00 2001
--From: Qingfang Deng <dqfext@gmail.com>
--Date: Mon, 17 Nov 2025 16:59:00 +0800
--Subject: [PATCH] ksmbd: server: avoid busy polling in accept loop
--
--The ksmbd listener thread was using busy waiting on a listening socket by
--calling kernel_accept() with SOCK_NONBLOCK and retrying every 100ms on
---EAGAIN. Since this thread is dedicated to accepting new connections,
--there is no need for non-blocking mode.
--
--Switch to a blocking accept() call instead, allowing the thread to sleep
--until a new connection arrives. This avoids unnecessary wakeups and CPU
--usage. During teardown, call shutdown() on the listening socket so that
--accept() returns -EINVAL and the thread exits cleanly.
--
--The socket release mutex is redundant because kthread_stop() blocks until
--the listener thread returns, guaranteeing safe teardown ordering.
--
--Also remove sk_rcvtimeo and sk_sndtimeo assignments, which only caused
--accept() to return -EAGAIN prematurely.
--
--Signed-off-by: Qingfang Deng <dqfext@gmail.com>
--Reviewed-by: Stefan Metzmacher <metze@samba.org>
--Acked-by: Namjae Jeon <linkinjeon@kernel.org>
--Signed-off-by: Steve French <stfrench@microsoft.com>
-----
-- fs/smb/server/transport_tcp.c | 41 +++++------------------------------
-- 1 file changed, 6 insertions(+), 35 deletions(-)
--
----- a/fs/smb/server/transport_tcp.c
--+++ b/fs/smb/server/transport_tcp.c
--@@ -22,7 +22,6 @@ struct interface {
-- 	struct socket		*ksmbd_socket;
-- 	struct list_head	entry;
-- 	char			*name;
---	struct mutex		sock_release_lock;
-- 	int			state;
-- };
-- 
--@@ -57,19 +56,6 @@ static inline void ksmbd_tcp_reuseaddr(s
-- 	sock_set_reuseaddr(sock->sk);
-- }
-- 
---static inline void ksmbd_tcp_rcv_timeout(struct socket *sock, s64 secs)
---{
---	if (secs && secs < MAX_SCHEDULE_TIMEOUT / HZ - 1)
---		WRITE_ONCE(sock->sk->sk_rcvtimeo, secs * HZ);
---	else
---		WRITE_ONCE(sock->sk->sk_rcvtimeo, MAX_SCHEDULE_TIMEOUT);
---}
---
---static inline void ksmbd_tcp_snd_timeout(struct socket *sock, s64 secs)
---{
---	sock_set_sndtimeo(sock->sk, secs);
---}
---
-- static struct tcp_transport *alloc_transport(struct socket *client_sk)
-- {
-- 	struct tcp_transport *t;
--@@ -239,20 +225,14 @@ static int ksmbd_kthread_fn(void *p)
-- 	unsigned int max_ip_conns;
-- 
-- 	while (!kthread_should_stop()) {
---		mutex_lock(&iface->sock_release_lock);
-- 		if (!iface->ksmbd_socket) {
---			mutex_unlock(&iface->sock_release_lock);
-- 			break;
-- 		}
---		ret = kernel_accept(iface->ksmbd_socket, &client_sk,
---				    SOCK_NONBLOCK);
---		mutex_unlock(&iface->sock_release_lock);
---		if (ret) {
---			if (ret == -EAGAIN)
---				/* check for new connections every 100 msecs */
---				schedule_timeout_interruptible(HZ / 10);
--+		ret = kernel_accept(iface->ksmbd_socket, &client_sk, 0);
--+		if (ret == -EINVAL)
--+			break;
--+		if (ret)
+- 	/* add td to cancelled list and let reset ep handler take care of it */
+- 	if (reset_type == EP_HARD_RESET) {
+-@@ -1081,6 +1083,13 @@ static int xhci_invalidate_cancelled_tds
+- 				  td->urb, td->urb->stream_id);
 - 			continue;
---		}
-- 
-- 		if (!server_conf.max_ip_connections)
-- 			goto skip_max_ip_conns_limit;
--@@ -466,10 +446,6 @@ static void tcp_destroy_socket(struct so
-- 	if (!ksmbd_socket)
-- 		return;
-- 
---	/* set zero to timeout */
---	ksmbd_tcp_rcv_timeout(ksmbd_socket, 0);
---	ksmbd_tcp_snd_timeout(ksmbd_socket, 0);
---
-- 	ret = kernel_sock_shutdown(ksmbd_socket, SHUT_RDWR);
-- 	if (ret)
-- 		pr_err("Failed to shutdown socket: %d\n", ret);
--@@ -540,9 +516,6 @@ static int create_socket(struct interfac
-- 		goto out_error;
-- 	}
-- 
---	ksmbd_socket->sk->sk_rcvtimeo = KSMBD_TCP_RECV_TIMEOUT;
---	ksmbd_socket->sk->sk_sndtimeo = KSMBD_TCP_SEND_TIMEOUT;
---
-- 	ret = kernel_listen(ksmbd_socket, KSMBD_SOCKET_BACKLOG);
-- 	if (ret) {
-- 		pr_err("Port listen() error: %d\n", ret);
--@@ -612,12 +585,11 @@ static int ksmbd_netdev_event(struct not
-- 		if (iface && iface->state == IFACE_STATE_CONFIGURED) {
-- 			ksmbd_debug(CONN, "netdev-down event: netdev(%s) is going down\n",
-- 					iface->name);
--+			kernel_sock_shutdown(iface->ksmbd_socket, SHUT_RDWR);
-- 			tcp_stop_kthread(iface->ksmbd_kthread);
-- 			iface->ksmbd_kthread = NULL;
---			mutex_lock(&iface->sock_release_lock);
---			tcp_destroy_socket(iface->ksmbd_socket);
--+			sock_release(iface->ksmbd_socket);
-- 			iface->ksmbd_socket = NULL;
---			mutex_unlock(&iface->sock_release_lock);
-- 
-- 			iface->state = IFACE_STATE_DOWN;
-- 			break;
--@@ -680,7 +652,6 @@ static struct interface *alloc_iface(cha
-- 	iface->name = ifname;
-- 	iface->state = IFACE_STATE_DOWN;
-- 	list_add(&iface->entry, &iface_list);
---	mutex_init(&iface->sock_release_lock);
-- 	return iface;
-- }
-- 
-diff --git a/target/linux/generic/backport-6.18/503-01-v7.3-ksmbd-enable-tcp-keepalive-for-accepted-connections.patch b/target/linux/generic/backport-6.18/503-01-v7.3-ksmbd-enable-tcp-keepalive-for-accepted-connections.patch
-deleted file mode 100644
-index b17f511..0000000
---- a/target/linux/generic/backport-6.18/503-01-v7.3-ksmbd-enable-tcp-keepalive-for-accepted-connections.patch
-+++ /dev/null
-@@ -1,35 +0,0 @@
--From 56549c18a4f75309161ca780feaa4d17904e3ee9 Mon Sep 17 00:00:00 2001
--From: Namjae Jeon <linkinjeon@kernel.org>
--Date: Wed, 19 Aug 2026 10:01:11 +0900
--Subject: [PATCH] ksmbd: enable TCP keepalive for accepted connections
--
--A client that disappears without sending a FIN or RST can leave its
--ksmbd connection in ESTABLISHED indefinitely. ksmbd sets a socket
--receive timeout, but the connection receive loop retries timeout errors
--without a limit, so the connection remains in conn_list and consumes the
--per-IP connection quota.
--
--Enable SO_KEEPALIVE on accepted TCP sockets so the TCP stack can detect a
--silent peer failure. The keepalive idle time, interval, and probe count
--remain controlled by the existing TCP sysctl settings.
--
--Signed-off-by: Namjae Jeon <linkinjeon@kernel.org>
-----
-- fs/smb/server/transport_tcp.c | 6 ++++++
-- 1 file changed, 6 insertions(+)
--
----- a/fs/smb/server/transport_tcp.c
--+++ b/fs/smb/server/transport_tcp.c
--@@ -292,6 +292,12 @@ skip_max_ip_conns_limit:
-- 		ksmbd_debug(CONN, "connect success: accepted new connection\n");
-- 		client_sk->sk->sk_rcvtimeo = KSMBD_TCP_RECV_TIMEOUT;
-- 		client_sk->sk->sk_sndtimeo = KSMBD_TCP_SEND_TIMEOUT;
--+		/*
--+		 * Detect peers that disappear without sending a FIN or RST.
--+		 * Otherwise the connection handler can retry receive timeouts
--+		 * indefinitely and keep the connection in conn_list.
--+		 */
--+		sock_set_keepalive(client_sk->sk);
-- 
-- 		ksmbd_tcp_new_connection(client_sk);
-- 	}
-diff --git a/target/linux/generic/backport-6.18/504-v7.3-ksmbd-fix-listener-task-lifetime-on-netdev-events.patch b/target/linux/generic/backport-6.18/504-v7.3-ksmbd-fix-listener-task-lifetime-on-netdev-events.patch
-deleted file mode 100644
-index 89f363c..0000000
---- a/target/linux/generic/backport-6.18/504-v7.3-ksmbd-fix-listener-task-lifetime-on-netdev-events.patch
-+++ /dev/null
-@@ -1,102 +0,0 @@
--From a506290f59e1c6ce9ac0a13158640bb8fee93471 Mon Sep 17 00:00:00 2001
--From: Namjae Jeon <linkinjeon@kernel.org>
--Date: Fri, 28 Aug 2026 09:24:49 +0900
--Subject: [PATCH] ksmbd: fix listener task lifetime on netdev events
--
--The listener thread exits when its listening socket is shutdown. The
--netdevice notifier shuts down the socket before calling kthread_stop(), so
--the task_struct can be freed before kthread_stop() gets its reference.
--
--Create the listener in a stopped state and hold an extra task_struct
--reference until kthread_stop_put() completes. Also stop and release
--listeners before freeing their interface records during TCP teardown.
--
--Fixes: 3316a8fc840d ("ksmbd: server: avoid busy polling in accept loop")
--Reported-by: Farhad Alemi <farhad.alemi@berkeley.edu>
--Signed-off-by: Namjae Jeon <linkinjeon@kernel.org>
-----
-- fs/smb/server/transport_tcp.c | 36 ++++++++++++++++++++++++++---------
-- 1 file changed, 27 insertions(+), 9 deletions(-)
--
----- a/fs/smb/server/transport_tcp.c
--+++ b/fs/smb/server/transport_tcp.c
--@@ -39,6 +39,7 @@ struct tcp_transport {
-- static const struct ksmbd_transport_ops ksmbd_tcp_transport_ops;
-- 
-- static void tcp_stop_kthread(struct task_struct *kthread);
--+static void ksmbd_tcp_stop_listener(struct interface *iface);
-- static struct interface *alloc_iface(char *ifname);
-- static void ksmbd_tcp_disconnect(struct ksmbd_transport *t);
-- 
--@@ -321,13 +322,20 @@ static int ksmbd_tcp_run_kthread(struct
-- 	int rc;
-- 	struct task_struct *kthread;
-- 
---	kthread = kthread_run(ksmbd_kthread_fn, (void *)iface, "ksmbd-%s",
---			      iface->name);
--+	kthread = kthread_create(ksmbd_kthread_fn, (void *)iface, "ksmbd-%s",
--+				 iface->name);
-- 	if (IS_ERR(kthread)) {
-- 		rc = PTR_ERR(kthread);
-- 		return rc;
-- 	}
--+
--+	/*
--+	 * The listener can exit after its socket is shutdown, so keep the
--+	 * task_struct alive until the caller has stopped it.
--+	 */
--+	get_task_struct(kthread);
-- 	iface->ksmbd_kthread = kthread;
--+	wake_up_process(kthread);
-- 
-- 	return 0;
-- }
--@@ -597,12 +605,7 @@ static int ksmbd_netdev_event(struct not
-- 		if (iface && iface->state == IFACE_STATE_CONFIGURED) {
-- 			ksmbd_debug(CONN, "netdev-down event: netdev(%s) is going down\n",
-- 					iface->name);
---			kernel_sock_shutdown(iface->ksmbd_socket, SHUT_RDWR);
---			tcp_stop_kthread(iface->ksmbd_kthread);
---			iface->ksmbd_kthread = NULL;
---			sock_release(iface->ksmbd_socket);
---			iface->ksmbd_socket = NULL;
---
--+			ksmbd_tcp_stop_listener(iface);
-- 			iface->state = IFACE_STATE_DOWN;
-- 			break;
 - 		}
--@@ -630,11 +633,25 @@ static void tcp_stop_kthread(struct task
-- 	if (!kthread)
-- 		return;
-- 
---	ret = kthread_stop(kthread);
--+	ret = kthread_stop_put(kthread);
-- 	if (ret)
-- 		pr_err("failed to stop forker thread\n");
-- }
-- 
--+static void ksmbd_tcp_stop_listener(struct interface *iface)
--+{
--+	if (iface->ksmbd_socket)
--+		kernel_sock_shutdown(iface->ksmbd_socket, SHUT_RDWR);
 -+
--+	tcp_stop_kthread(iface->ksmbd_kthread);
--+	iface->ksmbd_kthread = NULL;
+-+		/* device disconnected or link error, ep will be dropped */
+-+		if (ep->ep_state & EP_DROP_PENDING) {
+-+			td->cancel_status = TD_CLEARED;
+-+			continue;
+-+		}
 -+
--+	if (iface->ksmbd_socket) {
--+		sock_release(iface->ksmbd_socket);
--+		iface->ksmbd_socket = NULL;
--+	}
--+}
--+
-- void ksmbd_tcp_destroy(void)
-- {
-- 	struct interface *iface, *tmp;
--@@ -642,6 +659,7 @@ void ksmbd_tcp_destroy(void)
-- 	unregister_netdevice_notifier(&ksmbd_netdev_notifier);
-- 
-- 	list_for_each_entry_safe(iface, tmp, &iface_list, entry) {
--+		ksmbd_tcp_stop_listener(iface);
-- 		list_del(&iface->entry);
-- 		kfree(iface->name);
-- 		kfree(iface);
-diff --git a/target/linux/generic/backport-6.18/706-03-v7.2-netfilter-flowtable-bail-out-if-forward-path-cannot-b.patch b/target/linux/generic/backport-6.18/706-03-v7.2-netfilter-flowtable-bail-out-if-forward-path-cannot-b.patch
-index 9355cb4..d63af4e 100644
---- a/target/linux/generic/backport-6.18/706-03-v7.2-netfilter-flowtable-bail-out-if-forward-path-cannot-b.patch
-+++ b/target/linux/generic/backport-6.18/706-03-v7.2-netfilter-flowtable-bail-out-if-forward-path-cannot-b.patch
-@@ -17,12 +17,11 @@ Signed-off-by: Pablo Neira Ayuso <pablo@netfilter.org>
- [ julius: adapt to 6.18, which has no tunnel path; keep the WARN_ON_ONCE() on vlan untag ]
- Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
- ---
-- net/netfilter/nf_flow_table_path.c | 72 +++++++++++++++++-------------
-- 1 file changed, 42 insertions(+), 30 deletions(-)
-+[TEST073 refresh, 6.18.62] In 6.18.62 the DEV_PATH_BR_VLAN_UNTAG branch uses an explicit 'if (num_encaps == 0) {...} num_encaps--;' instead of WARN_ON_ONCE(num_encaps-- == 0). Hunk#3 was therefore rejected; the three branches (UNTAG_HW guard, TAG, UNTAG) were adapted to the .62 form, preserving the return -1 bail-out semantics. The other 8 hunks are unchanged.
- 
- --- a/net/netfilter/nf_flow_table_path.c
- +++ b/net/netfilter/nf_flow_table_path.c
--@@ -95,9 +95,9 @@ struct nft_forward_info {
-+@@ -95,9 +95,9 @@
-  	enum flow_offload_xmit_type xmit_type;
-  };
-  
-@@ -35,7 +34,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
-  {
-  	const struct net_device_path *path;
-  	int i;
--@@ -125,10 +125,9 @@ static void nft_dev_path_info(const stru
-+@@ -125,10 +125,9 @@
-  			}
-  
-  			/* DEV_PATH_VLAN and DEV_PATH_PPPOE */
-@@ -49,7 +48,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
-  			if (!info->outdev)
-  				info->outdev = path->dev;
-  			info->encap[info->num_encaps].id = path->encap.id;
--@@ -143,22 +142,23 @@ static void nft_dev_path_info(const stru
-+@@ -143,22 +142,23 @@
-  
-  			switch (path->bridge.vlan_mode) {
-  			case DEV_PATH_BR_VLAN_UNTAG_HW:
-@@ -71,17 +70,17 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
-  				info->num_encaps++;
-  				break;
-  			case DEV_PATH_BR_VLAN_UNTAG:
---				if (WARN_ON_ONCE(info->num_encaps-- == 0)) {
-+-				if (info->num_encaps == 0) {
- -					info->indev = NULL;
- -					break;
- -				}
--+				if (WARN_ON_ONCE(info->num_encaps-- == 0))
-++				if (info->num_encaps == 0)
- +					return -1;
- +
-+ 				info->num_encaps--;
-  				break;
-  			case DEV_PATH_BR_VLAN_KEEP:
-- 				break;
--@@ -166,8 +166,7 @@ static void nft_dev_path_info(const stru
-+@@ -167,8 +167,7 @@
-  			info->xmit_type = FLOW_OFFLOAD_XMIT_DIRECT;
-  			break;
-  		default:
-@@ -91,7 +90,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
-  		}
-  	}
-  	if (!info->outdev)
--@@ -178,6 +177,8 @@ static void nft_dev_path_info(const stru
-+@@ -179,6 +178,8 @@
-  	if (nf_flowtable_hw_offload(flowtable) &&
-  	    nft_is_valid_ether_device(info->indev))
-  		info->xmit_type = FLOW_OFFLOAD_XMIT_DIRECT;
-@@ -100,7 +99,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
-  }
-  
-  static bool nft_flowtable_find_dev(const struct net_device *dev,
--@@ -197,10 +198,10 @@ static bool nft_flowtable_find_dev(const
-+@@ -198,10 +199,10 @@
-  	return found;
-  }
-  
-@@ -115,7 +114,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
-  {
-  	const struct dst_entry *dst = route->tuple[dir].dst;
-  	struct net_device_path_stack stack;
--@@ -208,15 +209,16 @@ static void nft_dev_forward_path(struct
-+@@ -209,15 +210,16 @@
-  	unsigned char ha[ETH_ALEN];
-  	int i;
-  
-@@ -137,7 +136,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
-  	route->tuple[!dir].in.ifindex = info.indev->ifindex;
-  	for (i = 0; i < info.num_encaps; i++) {
-  		route->tuple[!dir].in.encap[i].id = info.encap[i].id;
--@@ -231,6 +233,8 @@ static void nft_dev_forward_path(struct
-+@@ -232,6 +234,8 @@
-  		route->tuple[dir].out.hw_ifindex = info.hw_outdev->ifindex;
-  		route->tuple[dir].xmit_type = info.xmit_type;
-  	}
-@@ -146,7 +145,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
-  }
-  
-  int nft_flow_route(const struct nft_pktinfo *pkt, const struct nf_conn *ct,
--@@ -275,11 +279,19 @@ int nft_flow_route(const struct nft_pkti
-+@@ -276,11 +280,19 @@
-  	nft_default_forward_path(route, this_dst, dir);
-  	nft_default_forward_path(route, other_dst, !dir);
-  
-diff --git a/target/linux/generic/backport-6.18/706-04-v7.3-netfilter-flowtable-use-the-vlan-id-not-the-full-tci.patch b/target/linux/generic/backport-6.18/706-04-v7.3-netfilter-flowtable-use-the-vlan-id-not-the-full-tci.patch
-deleted file mode 100644
-index 4424f7e..0000000
---- a/target/linux/generic/backport-6.18/706-04-v7.3-netfilter-flowtable-use-the-vlan-id-not-the-full-tci.patch
-+++ /dev/null
-@@ -1,56 +0,0 @@
--From c203ecf905745d979de5df28fa657121f2e9342d Mon Sep 17 00:00:00 2001
--From: Shuangfeng He <huangya90@gmail.com>
--Date: Fri, 2 Oct 2026 16:42:53 +0800
--Subject: [PATCH] netfilter: flowtable: use the vlan id, not the full tci, in
-- the tuple key
--
--nf_flow_tuple_encap() stores the skb vlan tag in the encap tuple id
--using skb_vlan_tag_get(), which returns the unmasked TCI including
--the 3 PCP priority bits. The flowtable entry, however, is programmed
--by nf_dev_path_info() with vlan_dev_vlan_id(), a plain 12-bit VID.
--
--When a NIC delivers RX vlan offload skbs with a non-zero priority
--(an RTL9617C EPON ONU was observed handing over vid 818 skbs with
--tci 0x6332, PCP 3), the runtime lookup key never matches the
--programmed entry, so every packet misses the flow table and
--software flow offload is silently defeated.
--
--Mask both parse sites to the 12-bit VID so the lookup key matches
--for any priority. The in-header variant has the same problem for
--frames received with PCP != 0 on a non-offload path.
--
--The egress side is unaffected: nf_flow_encap_push() restores tags
--from the programmed tuple id, which never carried priority bits.
--
--Measured on an RTL9617C ONU (PPPoE over VLAN 818 WAN, NATed 6-flow
--download over a 1G EPON line), before -> after:
--
--  download throughput      377 Mbps -> 936 Mbps
--  CPU0 %soft at that rate    91.5%  ->  70.9%
--
--Fixes: 4cd91f7c290f ("netfilter: flowtable: add vlan support")
--Signed-off-by: Shuangfeng He <huangya90@gmail.com>
--Signed-off-by: Pablo Neira Ayuso <pablo@netfilter.org>
-----
-- net/netfilter/nf_flow_table_ip.c | 4 ++--
-- 1 file changed, 2 insertions(+), 2 deletions(-)
--
----- a/net/netfilter/nf_flow_table_ip.c
--+++ b/net/netfilter/nf_flow_table_ip.c
--@@ -150,14 +150,14 @@ static void nf_flow_tuple_encap(struct s
-- 	int i = 0;
-- 
-- 	if (skb_vlan_tag_present(skb)) {
---		tuple->encap[i].id = skb_vlan_tag_get(skb);
--+		tuple->encap[i].id = skb_vlan_tag_get_id(skb);
-- 		tuple->encap[i].proto = skb->vlan_proto;
-- 		i++;
-- 	}
-- 	switch (skb->protocol) {
-- 	case htons(ETH_P_8021Q):
-- 		veth = (struct vlan_ethhdr *)skb_mac_header(skb);
---		tuple->encap[i].id = ntohs(veth->h_vlan_TCI);
--+		tuple->encap[i].id = ntohs(veth->h_vlan_TCI) & VLAN_VID_MASK;
-- 		tuple->encap[i].proto = skb->protocol;
-- 		break;
-- 	case htons(ETH_P_PPP_SES):
-diff --git a/target/linux/generic/backport-6.18/734-v7.3-net-ethernet-mtk_wed-increase-WED-v2-WDMA-RESV_BUFF-.patch b/target/linux/generic/backport-6.18/734-v7.3-net-ethernet-mtk_wed-increase-WED-v2-WDMA-RESV_BUFF-.patch
-deleted file mode 100644
-index 1e26325..0000000
---- a/target/linux/generic/backport-6.18/734-v7.3-net-ethernet-mtk_wed-increase-WED-v2-WDMA-RESV_BUFF-.patch
-+++ /dev/null
-@@ -1,45 +0,0 @@
--From c0ef04232f9fac083c3d8a77ce58ba32243e6734 Mon Sep 17 00:00:00 2001
--From: Shiji Yang <yangshiji66@outlook.com>
--Date: Wed, 19 Aug 2026 21:07:07 +0800
--Subject: [PATCH] net: ethernet: mtk_wed: increase WED v2 WDMA RESV_BUFF to
-- 0x80
--
--Change WDMA RESV_BUFF from 0x40 to 0x80 to avoid CDM TX FIFO overflow.
--Without this patch mt7986 and mt7981 may have WDMA TX hang issue. This
--patch was pulled from mtk-openwrt-feeds GPL open source project.
--
--Link: https://github.com/mediatek/mtk-openwrt-feeds/commit/07c87502e854b68b48544d101b6fe17ec059b97b
--Signed-off-by: Shiji Yang <yangshiji66@outlook.com>
--Reviewed-by: Simon Horman <horms@kernel.org>
--Acked-by: Lorenzo Bianconi <lorenzo@kernel.org>
--Link: https://patch.msgid.link/OSZPR01MB779537889255E2F606E47EABBCA52@OSZPR01MB7795.jpnprd01.prod.outlook.com
--Signed-off-by: Jakub Kicinski <kuba@kernel.org>
-----
-- drivers/net/ethernet/mediatek/mtk_wed.c      | 5 +++++
-- drivers/net/ethernet/mediatek/mtk_wed_regs.h | 1 +
-- 2 files changed, 6 insertions(+)
--
----- a/drivers/net/ethernet/mediatek/mtk_wed.c
--+++ b/drivers/net/ethernet/mediatek/mtk_wed.c
--@@ -2071,6 +2071,11 @@ mtk_wed_dma_enable(struct mtk_wed_device
-- 		wdma_set(dev, MTK_WDMA_GLO_CFG, MTK_WDMA_GLO_CFG_TX_DMA_EN);
+- 		/*
+- 		 * If a ring stopped on the TD we need to cancel then we have to
+- 		 * move the xHC endpoint ring dequeue pointer past this TD.
+-@@ -1311,6 +1320,10 @@ reset_done:
+- 		}
 - 	}
 - 
--+	if (mtk_wed_is_v2(dev->hw))
--+		wdma_m32(dev, MTK_WDMA_GLO_CFG,
--+			 MTK_WDMA_GLO_CFG_RESV_BUFF,
--+			 FIELD_PREP(MTK_WDMA_GLO_CFG_RESV_BUFF, 0x80));
+-+	/* link is inactive or disconnected, ep is not running and shouldn't be restarted */
+-+	if (ep->vdev->rhub_port->link_inactive || !ep->vdev->rhub_port->connected)
+-+		ep->ep_state |= EP_DROP_PENDING;
 -+
-- 	wed_set(dev, MTK_WED_GLO_CFG,
-- 		MTK_WED_GLO_CFG_TX_DMA_EN |
-- 		MTK_WED_GLO_CFG_RX_DMA_EN);
----- a/drivers/net/ethernet/mediatek/mtk_wed_regs.h
--+++ b/drivers/net/ethernet/mediatek/mtk_wed_regs.h
--@@ -433,6 +433,7 @@ struct mtk_wdma_desc {
-- #define MTK_WDMA_GLO_CFG_TX_DMA_BUSY			BIT(1)
-- #define MTK_WDMA_GLO_CFG_RX_DMA_EN			BIT(2)
-- #define MTK_WDMA_GLO_CFG_RX_DMA_BUSY			BIT(3)
--+#define MTK_WDMA_GLO_CFG_RESV_BUFF			GENMASK(23, 16)
-- #define MTK_WDMA_GLO_CFG_RX_INFO3_PRERES		BIT(26)
-- #define MTK_WDMA_GLO_CFG_RX_INFO2_PRERES		BIT(27)
-- #define MTK_WDMA_GLO_CFG_RX_INFO1_PRERES		BIT(28)
-diff --git a/target/linux/generic/backport-6.18/755-v7.3-net-sfp-add-quirk-for-HORACO-copper-SFP-module.patch b/target/linux/generic/backport-6.18/755-v7.3-net-sfp-add-quirk-for-HORACO-copper-SFP-module.patch
-deleted file mode 100644
-index 6f7d417..0000000
---- a/target/linux/generic/backport-6.18/755-v7.3-net-sfp-add-quirk-for-HORACO-copper-SFP-module.patch
-+++ /dev/null
-@@ -1,28 +0,0 @@
--From 1bb028baab541900d3603d4f93c1c0fb5aba5401 Mon Sep 17 00:00:00 2001
--From: Aleksander Jan Bajkowski <olek2@wp.pl>
--Date: Sun, 19 Jul 2026 12:01:55 +0200
--Subject: [PATCH] net: sfp: add quirk for HORACO copper SFP+ module
--
--Add quirk for a copper SFP+ module that identifies itself as "OEM"
--"HC-10GE-113C". It uses RollBall protocol to talk to the PHY.
--
--Signed-off-by: Aleksander Jan Bajkowski <olek2@wp.pl>
--Reviewed-by: Andrew Lunn <andrew@lunn.ch>
--Link: https://patch.msgid.link/20260719100158.874882-1-olek2@wp.pl
--Signed-off-by: Jakub Kicinski <kuba@kernel.org>
-----
-- drivers/net/phy/sfp.c | 3 +++
-- 1 file changed, 3 insertions(+)
--
----- a/drivers/net/phy/sfp.c
--+++ b/drivers/net/phy/sfp.c
--@@ -593,6 +593,9 @@ static const struct sfp_quirk sfp_quirks
-- 
-- 	SFP_QUIRK_F("YV", "SFP+ONU-XGSPON", sfp_fixup_potron),
-- 
--+	// HORACO HC-10GE-113C uses Rollball protocol to talk to the PHY.
--+	SFP_QUIRK_F("OEM", "HC-10GE-113C", sfp_fixup_rollball),
--+
-- 	// OEM SFP-GE-T is a 1000Base-T module with broken TX_FAULT indicator
-- 	SFP_QUIRK_F("OEM", "SFP-GE-T", sfp_fixup_ignore_tx_fault),
-- 
-diff --git a/target/linux/generic/backport-6.18/782-v7.3-USB-serial-option-add-Quectel-EG060W.patch b/target/linux/generic/backport-6.18/782-v7.3-USB-serial-option-add-Quectel-EG060W.patch
-deleted file mode 100644
-index e43bd55..0000000
---- a/target/linux/generic/backport-6.18/782-v7.3-USB-serial-option-add-Quectel-EG060W.patch
-+++ /dev/null
-@@ -1,58 +0,0 @@
--From cd243401994880b8b6810c53177bce56eebaece5 Mon Sep 17 00:00:00 2001
--From: Carlo Szelinsky <github@szelinsky.de>
--Date: Wed, 12 Aug 2026 13:42:28 +0300
--Subject: [PATCH] USB: serial: option: add Quectel EG060W
--
--Add Quectel EG060W with product ID 0x6004.
--The three vendor-specific interfaces are DIAG, NMEA and AT; the CDC-NCM
--data interfaces are handled by the cdc_ncm driver.
--
--T:  Bus=01 Lev=01 Prnt=01 Port=01 Cnt=01 Dev#=  2 Spd=480  MxCh= 0
--D:  Ver= 2.10 Cls=ef(misc ) Sub=02 Prot=01 MxPS=64 #Cfgs=  1
--P:  Vendor=2c7c ProdID=6004 Rev= 3.18
--S:  Manufacturer=Quectel
--S:  Product=EG060W-EAAA
--S:  SerialNumber=123456789ABCD
--C:* #Ifs= 5 Cfg#= 1 Atr=e0 MxPwr=  2mA
--A:  FirstIf#= 0 IfCount= 2 Cls=02(comm.) Sub=0d Prot=00
--I:* If#= 0 Alt= 0 #EPs= 1 Cls=02(comm.) Sub=0d Prot=00 Driver=cdc_ncm
--E:  Ad=82(I) Atr=03(Int.) MxPS=  16 Ivl=32ms
--I:  If#= 1 Alt= 0 #EPs= 0 Cls=0a(data ) Sub=00 Prot=01 Driver=cdc_ncm
--I:* If#= 1 Alt= 1 #EPs= 2 Cls=0a(data ) Sub=00 Prot=01 Driver=cdc_ncm
--E:  Ad=81(I) Atr=02(Bulk) MxPS= 512 Ivl=0ms
--E:  Ad=01(O) Atr=02(Bulk) MxPS= 512 Ivl=0ms
--I:* If#= 2 Alt= 0 #EPs= 2 Cls=ff(vend.) Sub=00 Prot=00 Driver=option
--E:  Ad=83(I) Atr=02(Bulk) MxPS= 512 Ivl=0ms
--E:  Ad=02(O) Atr=02(Bulk) MxPS= 512 Ivl=0ms
--I:* If#= 3 Alt= 0 #EPs= 2 Cls=ff(vend.) Sub=00 Prot=00 Driver=option
--E:  Ad=84(I) Atr=02(Bulk) MxPS= 512 Ivl=0ms
--E:  Ad=03(O) Atr=02(Bulk) MxPS= 512 Ivl=0ms
--I:* If#= 4 Alt= 0 #EPs= 2 Cls=ff(vend.) Sub=00 Prot=00 Driver=option
--E:  Ad=85(I) Atr=02(Bulk) MxPS= 512 Ivl=0ms
--E:  Ad=04(O) Atr=02(Bulk) MxPS= 512 Ivl=0ms
--
--Cc: stable@vger.kernel.org
--Signed-off-by: Carlo Szelinsky <github@szelinsky.de>
--Signed-off-by: Johan Hovold <johan@kernel.org>
-----
-- drivers/usb/serial/option.c | 2 ++
-- 1 file changed, 2 insertions(+)
--
----- a/drivers/usb/serial/option.c
--+++ b/drivers/usb/serial/option.c
--@@ -281,6 +281,7 @@ static void option_instat_callback(struc
-- #define QUECTEL_PRODUCT_EC200U			0x0901
-- #define QUECTEL_PRODUCT_EG912Y			0x6001
-- #define QUECTEL_PRODUCT_EC200S_CN		0x6002
--+#define QUECTEL_PRODUCT_EG060W			0x6004
-- #define QUECTEL_PRODUCT_EC200A			0x6005
-- #define QUECTEL_PRODUCT_EG916Q			0x6007
-- #define QUECTEL_PRODUCT_EM061K_LWW		0x6008
--@@ -1269,6 +1270,7 @@ static const struct usb_device_id option
-- 	{ USB_DEVICE_AND_INTERFACE_INFO(QUECTEL_VENDOR_ID, QUECTEL_PRODUCT_EC200A, 0xff, 0, 0) },
-- 	{ USB_DEVICE_AND_INTERFACE_INFO(QUECTEL_VENDOR_ID, QUECTEL_PRODUCT_EC200U, 0xff, 0, 0) },
-- 	{ USB_DEVICE_AND_INTERFACE_INFO(QUECTEL_VENDOR_ID, QUECTEL_PRODUCT_EC200S_CN, 0xff, 0, 0) },
--+	{ USB_DEVICE_AND_INTERFACE_INFO(QUECTEL_VENDOR_ID, QUECTEL_PRODUCT_EG060W, 0xff, 0, 0) },
-- 	{ USB_DEVICE_AND_INTERFACE_INFO(QUECTEL_VENDOR_ID, QUECTEL_PRODUCT_EC200T, 0xff, 0, 0) },
-- 	{ USB_DEVICE_AND_INTERFACE_INFO(QUECTEL_VENDOR_ID, QUECTEL_PRODUCT_EG912Y, 0xff, 0, 0) },
-- 	{ USB_DEVICE_AND_INTERFACE_INFO(QUECTEL_VENDOR_ID, QUECTEL_PRODUCT_EG916Q, 0xff, 0x00, 0x00) },
-diff --git a/target/linux/generic/backport-6.18/787-v7.3-net-usb-qmi_wwan-add-Quectel-EG120K-EA.patch b/target/linux/generic/backport-6.18/787-v7.3-net-usb-qmi_wwan-add-Quectel-EG120K-EA.patch
-deleted file mode 100644
-index 64f3b00..0000000
---- a/target/linux/generic/backport-6.18/787-v7.3-net-usb-qmi_wwan-add-Quectel-EG120K-EA.patch
-+++ /dev/null
-@@ -1,60 +0,0 @@
--From 0f2fd31f63c65c409bd336af3a42d478a9207c1f Mon Sep 17 00:00:00 2001
--From: Gilberto Conde <gilbertorconde@gmail.com>
--Date: Mon, 21 Sep 2026 10:34:26 +0100
--Subject: [PATCH] net: usb: qmi_wwan: add Quectel EG120K-EA
--
--Add support for the Quectel EG120K-EA LTE Cat.12 module (USB ID
--2c7c:030b). Its QMI interface (interface 4) uses class/subclass/protocol
--ff/ff/ff like the other recent Quectel modules, so match it the same way.
--
--The product ID is shared with the EM060K, which the option driver
--already knows and uses to claim the serial interfaces. Without a
--qmi_wwan entry the data interface is left unbound.
--
--Tested on a GL.iNet GL-X2000, where the module is soldered down and
--enumerates at SuperSpeed: cdc-wdm0 and wwan0 appear and ModemManager
--brings up a data session.
--
--T:  Bus=02 Lev=01 Prnt=01 Port=00 Cnt=01 Dev#=  2 Spd=5000 MxCh= 0
--D:  Ver= 3.10 Cls=00(>ifc ) Sub=00 Prot=00 MxPS= 9 #Cfgs=  1
--P:  Vendor=2c7c ProdID=030b Rev= 5.04
--S:  Manufacturer=Quectel
--S:  Product=EG120K-EA
--S:  SerialNumber=45546267
--C:* #Ifs= 6 Cfg#= 1 Atr=a0 MxPwr=896mA
--I:* If#= 0 Alt= 0 #EPs= 2 Cls=ff(vend.) Sub=ff Prot=30 Driver=option
--E:  Ad=01(O) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--E:  Ad=81(I) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--I:* If#= 1 Alt= 0 #EPs= 3 Cls=ff(vend.) Sub=00 Prot=40 Driver=option
--E:  Ad=83(I) Atr=03(Int.) MxPS=  10 Ivl=32ms
--E:  Ad=82(I) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--E:  Ad=02(O) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--I:* If#= 2 Alt= 0 #EPs= 3 Cls=ff(vend.) Sub=ff Prot=40 Driver=option
--E:  Ad=85(I) Atr=03(Int.) MxPS=  10 Ivl=32ms
--E:  Ad=84(I) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--E:  Ad=03(O) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--I:* If#= 3 Alt= 0 #EPs= 3 Cls=ff(vend.) Sub=ff Prot=40 Driver=option
--E:  Ad=87(I) Atr=03(Int.) MxPS=  10 Ivl=32ms
--E:  Ad=86(I) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--E:  Ad=04(O) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--I:* If#= 4 Alt= 0 #EPs= 3 Cls=ff(vend.) Sub=ff Prot=ff Driver=qmi_wwan
--E:  Ad=88(I) Atr=03(Int.) MxPS=   8 Ivl=32ms
--E:  Ad=8e(I) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--E:  Ad=0f(O) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--I:* If#=12 Alt= 0 #EPs= 1 Cls=ff(vend.) Sub=ff Prot=70 Driver=(none)
--E:  Ad=89(I) Atr=02(Bulk) MxPS=1024 Ivl=0ms
--
--Signed-off-by: Gilberto Conde <gilbertorconde@gmail.com>
--Link: https://patch.msgid.link/20260921093426.2870266-1-gilbertorconde@gmail.com
--Signed-off-by: Jakub Kicinski <kuba@kernel.org>
-----
----- a/drivers/net/usb/qmi_wwan.c
--+++ b/drivers/net/usb/qmi_wwan.c
--@@ -1085,6 +1085,7 @@ static const struct usb_device_id produc
-- 	{QMI_MATCH_FF_FF_FF(0x2c7c, 0x0122)},	/* Quectel RG650V */
-- 	{QMI_MATCH_FF_FF_FF(0x2c7c, 0x0125)},	/* Quectel EC25, EC20 R2.0  Mini PCIe */
-- 	{QMI_MATCH_FF_FF_FF(0x2c7c, 0x0306)},	/* Quectel EP06/EG06/EM06 */
--+	{QMI_MATCH_FF_FF_FF(0x2c7c, 0x030b)},	/* Quectel EM060K/EG120K-EA */
-- 	{QMI_MATCH_FF_FF_FF(0x2c7c, 0x0512)},	/* Quectel EG12/EM12 */
-- 	{QMI_MATCH_FF_FF_FF(0x2c7c, 0x0620)},	/* Quectel EM160R-GL */
-- 	{QMI_MATCH_FF_FF_FF(0x2c7c, 0x0800)},	/* Quectel RM500Q-GL */
-diff --git a/target/linux/generic/backport-6.18/948-v7.1-net-dsa-mt7530-fix-.get_stats64-sleeping-in-atomic-c.patch b/target/linux/generic/backport-6.18/948-v7.1-net-dsa-mt7530-fix-.get_stats64-sleeping-in-atomic-c.patch
-deleted file mode 100644
-index c05167c..0000000
---- a/target/linux/generic/backport-6.18/948-v7.1-net-dsa-mt7530-fix-.get_stats64-sleeping-in-atomic-c.patch
-+++ /dev/null
-@@ -1,224 +0,0 @@
--From 07d99587396024932e02474c3a5bede71d108454 Mon Sep 17 00:00:00 2001
--From: Daniel Golle <daniel@makrotopia.org>
--Date: Sat, 2 May 2026 11:55:02 +0100
--Subject: [PATCH] net: dsa: mt7530: fix .get_stats64 sleeping in atomic context
--
--The .get_stats64 callback runs in atomic context, but on
--MDIO-connected switches every register read acquires the MDIO bus
--mutex, which can sleep:
--[   12.645973] BUG: sleeping function called from invalid context at kernel/locking/mutex.c:609
--[   12.654442] in_atomic(): 0, irqs_disabled(): 0, non_block: 0, pid: 759, name: grep
--[   12.663377] preempt_count: 0, expected: 0
--[   12.667410] RCU nest depth: 1, expected: 0
--[   12.671511] INFO: lockdep is turned off.
--[   12.675441] CPU: 0 UID: 0 PID: 759 Comm: grep Tainted: G S      W           7.0.0+ #0 PREEMPT
--[   12.675453] Tainted: [S]=CPU_OUT_OF_SPEC, [W]=WARN
--[   12.675456] Hardware name: Bananapi BPI-R64 (DT)
--[   12.675459] Call trace:
--[   12.675462]  show_stack+0x14/0x1c (C)
--[   12.675477]  dump_stack_lvl+0x68/0x8c
--[   12.675487]  dump_stack+0x14/0x1c
--[   12.675495]  __might_resched+0x14c/0x220
--[   12.675504]  __might_sleep+0x44/0x80
--[   12.675511]  __mutex_lock+0x50/0xb10
--[   12.675523]  mutex_lock_nested+0x20/0x30
--[   12.675532]  mt7530_get_stats64+0x40/0x2ac
--[   12.675542]  dsa_user_get_stats64+0x2c/0x40
--[   12.675553]  dev_get_stats+0x44/0x1e0
--[   12.675564]  dev_seq_printf_stats+0x24/0xe0
--[   12.675575]  dev_seq_show+0x14/0x3c
--[   12.675583]  seq_read_iter+0x37c/0x480
--[   12.675595]  seq_read+0xd0/0xec
--[   12.675605]  proc_reg_read+0x94/0xe4
--[   12.675615]  vfs_read+0x98/0x29c
--[   12.675625]  ksys_read+0x54/0xdc
--[   12.675633]  __arm64_sys_read+0x18/0x20
--[   12.675642]  invoke_syscall.constprop.0+0x54/0xec
--[   12.675653]  do_el0_svc+0x3c/0xb4
--[   12.675662]  el0_svc+0x38/0x200
--[   12.675670]  el0t_64_sync_handler+0x98/0xdc
--[   12.675679]  el0t_64_sync+0x158/0x15c
--
--For MDIO-connected switches, poll MIB counters asynchronously using a
--delayed workqueue every second and let .get_stats64 return the cached
--values under a spinlock. A mod_delayed_work() call on each read
--triggers an immediate refresh so counters stay responsive when queried
--more frequently.
--
--MMIO-connected switches (MT7988, EN7581, AN7583) are not affected
--because their regmap does not sleep, so they continue to read MIB
--counters directly in .get_stats64.
--
--Fixes: 88c810f35ed5 ("net: dsa: mt7530: implement .get_stats64")
--Signed-off-by: Daniel Golle <daniel@makrotopia.org>
--Acked-by: Chester A. Unal <chester.a.unal@arinc9.com>
--Reviewed-by: Andrew Lunn <andrew@lunn.ch>
--Link: https://patch.msgid.link/6940b913da2c29156f0feff74b678d3c526ee84c.1777719253.git.daniel@makrotopia.org
--Signed-off-by: Jakub Kicinski <kuba@kernel.org>
--Signed-off-by: Aleksei Sviridkin <f@lex.la>
-----
-- drivers/net/dsa/mt7530.c | 75 ++++++++++++++++++++++++++++++++++++++--
-- drivers/net/dsa/mt7530.h |  8 +++++
-- 2 files changed, 80 insertions(+), 3 deletions(-)
--
----- a/drivers/net/dsa/mt7530.c
--+++ b/drivers/net/dsa/mt7530.c
--@@ -25,6 +25,9 @@
-- 
-- #include "mt7530.h"
-- 
--+#define MT7530_STATS_POLL_INTERVAL	(1 * HZ)
--+#define MT7530_STATS_RATE_LIMIT		(HZ / 10)
--+
-- static struct mt753x_pcs *pcs_to_mt753x_pcs(struct phylink_pcs *pcs)
-- {
-- 	return container_of(pcs, struct mt753x_pcs, pcs);
--@@ -888,10 +891,9 @@ static void mt7530_get_rmon_stats(struct
-- 	*ranges = mt7530_rmon_ranges;
-- }
-- 
---static void mt7530_get_stats64(struct dsa_switch *ds, int port,
---			       struct rtnl_link_stats64 *storage)
--+static void mt7530_read_port_stats64(struct mt7530_priv *priv, int port,
--+				     struct rtnl_link_stats64 *storage)
-- {
---	struct mt7530_priv *priv = ds->priv;
-- 	uint64_t data;
-- 
-- 	/* MIB counter doesn't provide a FramesTransmittedOK but instead
--@@ -933,6 +935,54 @@ static void mt7530_get_stats64(struct ds
-- 			       &storage->rx_crc_errors);
-- }
-- 
--+static void mt7530_stats_refresh(struct mt7530_priv *priv)
--+{
--+	struct rtnl_link_stats64 stats = {};
--+	struct dsa_port *dp;
--+	int port;
--+
--+	dsa_switch_for_each_user_port(dp, priv->ds) {
--+		port = dp->index;
--+
--+		mt7530_read_port_stats64(priv, port, &stats);
--+
--+		spin_lock_bh(&priv->stats_lock);
--+		priv->ports[port].stats = stats;
--+		priv->stats_last = jiffies;
--+		spin_unlock_bh(&priv->stats_lock);
--+	}
--+}
--+
--+static void mt7530_stats_poll(struct work_struct *work)
--+{
--+	struct mt7530_priv *priv = container_of(work, struct mt7530_priv,
--+						stats_work.work);
--+
--+	mt7530_stats_refresh(priv);
--+	schedule_delayed_work(&priv->stats_work,
--+			      MT7530_STATS_POLL_INTERVAL);
--+}
--+
--+static void mt7530_get_stats64(struct dsa_switch *ds, int port,
--+			       struct rtnl_link_stats64 *storage)
--+{
--+	struct mt7530_priv *priv = ds->priv;
--+	bool refresh;
--+
--+	if (priv->bus) {
--+		spin_lock_bh(&priv->stats_lock);
--+		*storage = priv->ports[port].stats;
--+		refresh = time_after(jiffies, priv->stats_last +
--+					      MT7530_STATS_RATE_LIMIT);
--+		spin_unlock_bh(&priv->stats_lock);
--+		if (refresh)
--+			mod_delayed_work(system_percpu_wq,
--+					 &priv->stats_work, 0);
--+	} else {
--+		mt7530_read_port_stats64(priv, port, storage);
--+	}
--+}
--+
-- static void mt7530_get_eth_ctrl_stats(struct dsa_switch *ds, int port,
-- 				      struct ethtool_eth_ctrl_stats *ctrl_stats)
-- {
--@@ -3184,9 +3234,24 @@ mt753x_setup(struct dsa_switch *ds)
-- 	if (ret && priv->irq_domain)
-- 		mt7530_free_mdio_irq(priv);
-- 
--+	if (!ret && priv->bus) {
--+		mt7530_stats_refresh(priv);
--+		schedule_delayed_work(&priv->stats_work,
--+				      MT7530_STATS_POLL_INTERVAL);
--+	}
--+
-- 	return ret;
-- }
-- 
--+static void
--+mt753x_teardown(struct dsa_switch *ds)
--+{
--+	struct mt7530_priv *priv = ds->priv;
--+
--+	if (priv->bus)
--+		cancel_delayed_work_sync(&priv->stats_work);
--+}
--+
-- static int mt753x_set_mac_eee(struct dsa_switch *ds, int port,
-- 			      struct ethtool_keee *e)
-- {
--@@ -3305,6 +3370,7 @@ static int mt7988_setup(struct dsa_switc
-- const struct dsa_switch_ops mt7530_switch_ops = {
-- 	.get_tag_protocol	= mtk_get_tag_protocol,
-- 	.setup			= mt753x_setup,
--+	.teardown		= mt753x_teardown,
-- 	.preferred_default_local_cpu_port = mt753x_preferred_default_local_cpu_port,
-- 	.get_strings		= mt7530_get_strings,
-- 	.get_ethtool_stats	= mt7530_get_ethtool_stats,
--@@ -3452,6 +3518,9 @@ mt7530_probe_common(struct mt7530_priv *
-- 	priv->ds->ops = &mt7530_switch_ops;
-- 	priv->ds->phylink_mac_ops = &mt753x_phylink_mac_ops;
-- 	mutex_init(&priv->reg_mutex);
--+	spin_lock_init(&priv->stats_lock);
--+	INIT_DELAYED_WORK(&priv->stats_work, mt7530_stats_poll);
--+
-- 	dev_set_drvdata(dev, priv);
-- 
-- 	return 0;
----- a/drivers/net/dsa/mt7530.h
--+++ b/drivers/net/dsa/mt7530.h
--@@ -797,6 +797,7 @@ struct mt7530_fdb {
--  * @pvid:	The VLAN specified is to be considered a PVID at ingress.  Any
--  *		untagged frames will be assigned to the related VLAN.
--  * @sgmii_pcs:	Pointer to PCS instance for SerDes ports
--+ * @stats:	Cached port statistics for MDIO-connected switches
--  */
-- struct mt7530_port {
-- 	bool enable;
--@@ -804,6 +805,7 @@ struct mt7530_port {
-- 	u32 pm;
-- 	u16 pvid;
-- 	struct phylink_pcs *sgmii_pcs;
--+	struct rtnl_link_stats64 stats;
-- };
-- 
-- /* Port 5 mode definitions of the MT7530 switch */
--@@ -876,6 +878,9 @@ struct mt753x_info {
--  * @create_sgmii:	Pointer to function creating SGMII PCS instance(s)
--  * @active_cpu_ports:	Holding the active CPU ports
--  * @mdiodev:		The pointer to the MDIO device structure
--+ * @stats_lock:		Protects cached per-port stats from concurrent access
--+ * @stats_work:		Delayed work for polling MIB counters on MDIO switches
--+ * @stats_last:		Jiffies timestamp of last MIB counter poll
--  */
-- struct mt7530_priv {
-- 	struct device		*dev;
--@@ -901,6 +906,9 @@ struct mt7530_priv {
-- 	int (*create_sgmii)(struct mt7530_priv *priv);
-- 	u8 active_cpu_ports;
-- 	struct mdio_device *mdiodev;
--+	spinlock_t stats_lock; /* protects cached stats counters */
--+	struct delayed_work stats_work;
--+	unsigned long stats_last;
-- };
-- 
-- struct mt7530_hw_vlan_entry {
-diff --git a/target/linux/generic/backport-6.18/950-v7.3-cgroup-fix-spurious-SIGKILL-of-CLONE_INTO_CGROUP-children.patch b/target/linux/generic/backport-6.18/950-v7.3-cgroup-fix-spurious-SIGKILL-of-CLONE_INTO_CGROUP-children.patch
-deleted file mode 100644
-index 30bceaf..0000000
---- a/target/linux/generic/backport-6.18/950-v7.3-cgroup-fix-spurious-SIGKILL-of-CLONE_INTO_CGROUP-children.patch
-+++ /dev/null
-@@ -1,83 +0,0 @@
--From 8e359920216689b3b79e0fe8961a77fe312a511f Mon Sep 17 00:00:00 2001
--From: Etienne Perot <eperot@google.com>
--Date: Fri, 28 Aug 2026 21:52:51 +0000
--Subject: [PATCH] cgroup: fix spurious SIGKILL of CLONE_INTO_CGROUP children
--
--Since commit b69bb476dee9 ("cgroup: fix race between fork and
--cgroup.kill"), the fork path snapshots the kill_seq of the child's
--future cgroup into kargs->kill_seq, and cgroup_post_fork() SIGKILLs
--the child if that cgroup's kill_seq has changed in the meantime, to
--catch forks racing with a cgroup.kill sweep.
--
--For CLONE_INTO_CGROUP, however, the snapshot in cgroup_css_set_fork()
--is taken before the target cgroup has been resolved: kargs->cgrp is
--always NULL at this point (it is only set at the end of the function).
--So the "if (kargs->cgrp)" branch is dead code and the snapshot always
--records the kill_seq of the parent's cgroup. cgroup_post_fork() then
--compares it with the kill_seq of the target cgroup, so the child gets
--SIGKILLed whenever the two cgroups have been killed a different number
--of times.
--
--As a result, once cgroup.kill has been written to a cgroup, every
--child subsequently cloned into it with clone3(CLONE_INTO_CGROUP) is
--killed on the spot, for as long as the cgroup exists: kill_seq is not
--exposed to userspace and never resets.
--
--Re-snapshot kill_seq from the target cgroup once it has been resolved,
--and drop the dead branch at the early snapshot site.
--
--This does not reopen the race fixed by b69bb476dee9. For
--CLONE_INTO_CGROUP, everything from the snapshot to the check in
--cgroup_post_fork() runs with cgroup_mutex held, and kill_seq is
--only ever incremented under cgroup_mutex.
--
--tj: Updated the comment above kill_seq to reflect the new serialization
--rules as suggested by Shakeel Butt.
--
--Fixes: b69bb476dee9 ("cgroup: fix race between fork and cgroup.kill")
--Cc: stable@vger.kernel.org
--Cc: Shakeel Butt <shakeel.butt@linux.dev>
--Assisted-by: LLM
--Signed-off-by: Etienne Perot <eperot@google.com>
--Signed-off-by: Tejun Heo <tj@kernel.org>
-----
-- include/linux/cgroup-defs.h | 5 ++++-
-- kernel/cgroup/cgroup.c      | 6 ++----
-- 2 files changed, 6 insertions(+), 5 deletions(-)
--
----- a/include/linux/cgroup-defs.h
--+++ b/include/linux/cgroup-defs.h
--@@ -518,7 +518,10 @@ struct cgroup {
-- 
-- 	int nr_threaded_children;	/* # of live threaded child cgroups */
-- 
---	/* sequence number for cgroup.kill, serialized by css_set_lock. */
--+	/*
--+	 * Sequence number for cgroup.kill. Incremented with both cgroup_mutex
--+	 * and css_set_lock held. Readers hold either one.
--+	 */
-- 	unsigned int kill_seq;
-- 
-- 	struct kernfs_node *kn;		/* cgroup kernfs entry */
----- a/kernel/cgroup/cgroup.c
--+++ b/kernel/cgroup/cgroup.c
--@@ -6734,10 +6734,7 @@ static int cgroup_css_set_fork(struct ke
-- 	spin_lock_irq(&css_set_lock);
-- 	cset = task_css_set(current);
-- 	get_css_set(cset);
---	if (kargs->cgrp)
---		kargs->kill_seq = kargs->cgrp->kill_seq;
---	else
---		kargs->kill_seq = cset->dfl_cgrp->kill_seq;
--+	kargs->kill_seq = cset->dfl_cgrp->kill_seq;
-- 	spin_unlock_irq(&css_set_lock);
-- 
-- 	if (!(kargs->flags & CLONE_INTO_CGROUP)) {
--@@ -6801,6 +6798,7 @@ static int cgroup_css_set_fork(struct ke
-- 
-- 	put_css_set(cset);
-- 	kargs->cgrp = dst_cgrp;
--+	kargs->kill_seq = dst_cgrp->kill_seq;
-- 	return ret;
-- 
-- err:
+- 	/* will queue a set TR deq if stopped on a cancelled, uncleared TD */
+- 	xhci_invalidate_cancelled_tds(ep);
+- 	ep->ep_state &= ~EP_STOP_CMD_PENDING;
 diff --git a/target/linux/generic/kernel-6.18 b/target/linux/generic/kernel-6.18
-index 443d40e..5414e55 100644
+index 401731a..0079867 100644
 --- a/target/linux/generic/kernel-6.18
 +++ b/target/linux/generic/kernel-6.18
 @@ -1,2 +1,2 @@
--LINUX_VERSION-6.18 = .55
--LINUX_KERNEL_HASH-6.18.55 = f410638061a165c12f42ab871d2f3fcd525515359b5faeee80969cff84524df9
-+LINUX_VERSION-6.18 = .66
-+LINUX_KERNEL_HASH-6.18.66 = ec20b4abccab56c0656ae93aa869d650b3436edb6a88cf557b66fb44911811a9
-diff --git a/target/linux/generic/pending-6.18/151-net-bridge-do-not-send-arp-replies-if-src-and-target.patch b/target/linux/generic/pending-6.18/151-net-bridge-do-not-send-arp-replies-if-src-and-target.patch
-index c7db07d..9c4b198 100644
---- a/target/linux/generic/pending-6.18/151-net-bridge-do-not-send-arp-replies-if-src-and-target.patch
-+++ b/target/linux/generic/pending-6.18/151-net-bridge-do-not-send-arp-replies-if-src-and-target.patch
-@@ -12,23 +12,24 @@ and then NAKing it again.
- Link: https://github.com/openwrt/openwrt/issues/14309
- Signed-off-by: Felix Fietkau <nbd@nbd.name>
- ---
-+[TEST073 refresh, 6.18.62] 6.18.62 upstream uses the neigh_ha_snapshot(ha, n, n->dev) local instead of n->ha. The memcmp(n->ha, ...) added by the patch was an unprotected direct access; it was converted to memcmp(ha, ...) on the local snapshot. Applying with fuzz=2 and the risk of landing in the wrong context is thus removed.
- 
- --- a/net/bridge/br_arp_nd_proxy.c
- +++ b/net/bridge/br_arp_nd_proxy.c
--@@ -208,7 +208,10 @@ void br_do_proxy_suppress_arp(struct sk_
-+@@ -210,7 +210,10 @@
-  			if ((p && (p->flags & BR_PROXYARP)) ||
-  			    (dst && (dst->flags & BR_PROXYARP_WIFI)) ||
-  			    br_is_neigh_suppress_enabled(dst, vid)) {
- -				if (!vid)
- +				replied = true;
--+				if (!memcmp(n->ha, sha, dev->addr_len))
-++				if (!memcmp(ha, sha, dev->addr_len))
- +					replied = false;
- +				else if (!vid)
-  					br_arp_send(br, p, skb->dev, sip, tip,
-- 						    sha, n->ha, sha, 0, 0);
-+ 						    sha, ha, sha, 0, 0);
-  				else
--@@ -216,7 +219,6 @@ void br_do_proxy_suppress_arp(struct sk_
-- 						    sha, n->ha, sha,
-+@@ -218,7 +221,6 @@
-+ 						    sha, ha, sha,
-  						    skb->vlan_proto,
-  						    skb_vlan_tag_get(skb));
- -				replied = true;
-diff --git a/target/linux/generic/pending-6.18/304-LoongArch-vdso-keep-the-prefix-map-flags.patch b/target/linux/generic/pending-6.18/304-LoongArch-vdso-keep-the-prefix-map-flags.patch
-index 54f11e8..2ef177e 100644
---- a/target/linux/generic/pending-6.18/304-LoongArch-vdso-keep-the-prefix-map-flags.patch
-+++ b/target/linux/generic/pending-6.18/304-LoongArch-vdso-keep-the-prefix-map-flags.patch
-@@ -27,17 +27,16 @@ left out.
- 
- Signed-off-by: John Crispin <john@phrozen.org>
- ---
-- arch/loongarch/vdso/Makefile | 2 ++
-- 1 file changed, 2 insertions(+)
-+[TEST073 refresh, 6.18.62] In 6.18.62 $(CONFIG_CC_OPT_INLINE_MEMSET) was added to the ccflags-vdso list; the two prefix-map filters were placed BETWEEN -m%-float and this new line.
- 
- --- a/arch/loongarch/vdso/Makefile
- +++ b/arch/loongarch/vdso/Makefile
--@@ -13,6 +13,8 @@ ccflags-vdso := \
-+@@ -13,6 +13,8 @@
-  	$(filter -E%,$(KBUILD_CFLAGS)) \
-  	$(filter -march=%,$(KBUILD_CFLAGS)) \
-  	$(filter -m%-float,$(KBUILD_CFLAGS)) \
- +	$(filter -ffile-prefix-map=%,$(KBUILD_CFLAGS)) \
- +	$(filter -fdebug-prefix-map=%,$(KBUILD_CFLAGS)) \
-+ 	$(CONFIG_CC_OPT_INLINE_MEMSET) \
-  	$(CLANG_FLAGS) \
-  	-D__VDSO__
-- 
-diff --git a/target/linux/generic/pending-6.18/452-partitions-efi-apply-Linux-code-style.patch b/target/linux/generic/pending-6.18/452-partitions-efi-apply-Linux-code-style.patch
-index 6e996ca..8de2d5c 100644
---- a/target/linux/generic/pending-6.18/452-partitions-efi-apply-Linux-code-style.patch
-+++ b/target/linux/generic/pending-6.18/452-partitions-efi-apply-Linux-code-style.patch
-@@ -240,7 +240,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  	kfree(*gpt);
-  	*gpt = NULL;
-  	return 0;
--@@ -457,12 +463,11 @@ static int is_gpt_valid(struct parsed_pa
-+@@ -457,13 +463,12 @@ static int is_gpt_valid(struct parsed_pa
-   *
-   * Description: returns 1 if valid,  0 on error.
-   */
-@@ -249,6 +249,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
- +static inline int is_pte_valid(const gpt_entry *pte, const u64 lastlba)
-  {
-  	if ((!efi_guidcmp(pte->partition_type_guid, NULL_GUID)) ||
-+	    le64_to_cpu(pte->starting_lba) > le64_to_cpu(pte->ending_lba) ||
- -	    le64_to_cpu(pte->starting_lba) > lastlba         ||
- -	    le64_to_cpu(pte->ending_lba)   > lastlba)
- +	    le64_to_cpu(pte->starting_lba) > lastlba ||
-diff --git a/target/linux/generic/pending-6.18/710-bridge-add-knob-for-filtering-rx-tx-BPDU-pack.patch b/target/linux/generic/pending-6.18/710-bridge-add-knob-for-filtering-rx-tx-BPDU-pack.patch
-index c45781d..3ed3e41 100644
---- a/target/linux/generic/pending-6.18/710-bridge-add-knob-for-filtering-rx-tx-BPDU-pack.patch
-+++ b/target/linux/generic/pending-6.18/710-bridge-add-knob-for-filtering-rx-tx-BPDU-pack.patch
-@@ -14,14 +14,23 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
- 
- --- a/include/linux/if_bridge.h
- +++ b/include/linux/if_bridge.h
--@@ -61,6 +61,7 @@ struct br_ip_list {
-- #define BR_PORT_LOCKED		BIT(21)
-- #define BR_PORT_MAB		BIT(22)
-- #define BR_NEIGH_VLAN_SUPPRESS	BIT(23)
--+#define BR_BPDU_FILTER		BIT(24)
-+@@ -62,6 +62,7 @@
-+ 	BR_PORT_MAB_BIT,
-+ 	BR_NEIGH_VLAN_SUPPRESS_BIT,
-+ 	BR_NEIGH_FORWARD_GRAT_BIT,
-++	BR_BPDU_FILTER_BIT,
-+ };
-  
-- #define BR_DEFAULT_AGEING_TIME	(300 * HZ)
-+ #define BR_HAIRPIN_MODE		BIT(BR_HAIRPIN_MODE_BIT)
-+@@ -89,6 +90,7 @@
-+ #define BR_PORT_LOCKED		BIT(BR_PORT_LOCKED_BIT)
-+ #define BR_PORT_MAB		BIT(BR_PORT_MAB_BIT)
-+ #define BR_NEIGH_VLAN_SUPPRESS	BIT(BR_NEIGH_VLAN_SUPPRESS_BIT)
-++#define BR_BPDU_FILTER		BIT(BR_BPDU_FILTER_BIT)
-+ #define BR_NEIGH_FORWARD_GRAT	BIT(BR_NEIGH_FORWARD_GRAT_BIT)
-  
-+ #define BR_DEFAULT_AGEING_TIME	(300 * HZ)
-+
- --- a/net/bridge/br_forward.c
- +++ b/net/bridge/br_forward.c
- @@ -202,6 +202,7 @@ void br_flood(struct net_bridge *br, str
-diff --git a/target/linux/generic/pending-6.18/736-03-net-ethernet-mtk_eth_soc-improve-keeping-track-of-of.patch b/target/linux/generic/pending-6.18/736-03-net-ethernet-mtk_eth_soc-improve-keeping-track-of-of.patch
-index c503483..1dfe136 100644
---- a/target/linux/generic/pending-6.18/736-03-net-ethernet-mtk_eth_soc-improve-keeping-track-of-of.patch
-+++ b/target/linux/generic/pending-6.18/736-03-net-ethernet-mtk_eth_soc-improve-keeping-track-of-of.patch
-@@ -254,33 +254,30 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
-  	u8 *tag;
-  
-  	spin_lock_bh(&ppe_lock);
--@@ -752,20 +746,14 @@ void __mtk_ppe_check_skb(struct mtk_ppe
-+@@ -752,17 +752,21 @@
-  	if (FIELD_GET(MTK_FOE_IB1_STATE, hwe->ib1) == MTK_FOE_STATE_BIND)
-  		goto out;
-  
---	hlist_for_each_entry_safe(entry, n, head, list) {
---		if (entry->type == MTK_FLOW_TYPE_L2_SUBFLOW) {
---			if (unlikely(FIELD_GET(MTK_FOE_IB1_STATE, hwe->ib1) ==
---				     MTK_FOE_STATE_BIND))
---				continue;
---
---			entry->hash = 0xffff;
---			__mtk_foe_entry_clear(ppe, entry);
---			continue;
---		}
- +	entry_len = mtk_flow_entry_match_len(ppe->eth, hwe);
- +	memcpy(&foe, hwe, entry_len);
-++
-+ 	hlist_for_each_entry_safe(entry, n, head, list) {
-+ 		if (entry->type == MTK_FLOW_TYPE_L2_SUBFLOW) {
-+ 			if (entry->hash != hash)
-+ 				continue;
-+ 
-+ 			entry->hash = 0xffff;
-+-			__mtk_foe_entry_clear(ppe, entry);
-++			__mtk_foe_entry_clear(ppe, entry, false);
-+ 			continue;
-+ 		}
-  
- -		if (found || !mtk_flow_entry_match(ppe->eth, entry, hwe)) {
--+	hlist_for_each_entry_safe(entry, n, head, list) {
- +		if (found ||
- +		    !mtk_flow_entry_match(ppe->eth, entry, &foe, entry_len)) {
-- 			if (entry->hash != 0xffff)
---				entry->hash = 0xffff;
--+				__mtk_foe_entry_clear(ppe, entry, false);
-+ 			if (entry->hash == hash)
-+ 				entry->hash = 0xffff;
-  			continue;
-- 		}
-- 
- @@ -816,9 +804,17 @@ out:
-  
-  int mtk_foe_entry_idle_time(struct mtk_ppe *ppe, struct mtk_flow_entry *entry)
-diff --git a/target/linux/generic/pending-6.18/739-03-net-pcs-pcs-mtk-lynxi-add-platform-driver-for-MT7988.patch b/target/linux/generic/pending-6.18/739-03-net-pcs-pcs-mtk-lynxi-add-platform-driver-for-MT7988.patch
-index 9661ddb..ad8eabd 100644
---- a/target/linux/generic/pending-6.18/739-03-net-pcs-pcs-mtk-lynxi-add-platform-driver-for-MT7988.patch
-+++ b/target/linux/generic/pending-6.18/739-03-net-pcs-pcs-mtk-lynxi-add-platform-driver-for-MT7988.patch
-@@ -8,8 +8,7 @@ is going to initially be used for the MT7988 SoC.
- 
- Signed-off-by: Daniel Golle <daniel@makrotopia.org>
- ---
-- drivers/net/pcs/pcs-mtk-lynxi.c | 290 +++++++++++++++++++++++++++++---
-- 1 file changed, 262 insertions(+), 28 deletions(-)
-+[TEST073 refresh, 6.18.62] In 6.18.62 the body of mtk_pcs_lynxi_get_state() has become a regmap_read error-checked form (state->link=false; return). The function DELETED by Hunk#5 therefore did not match; the deletion was applied to the .62 body. The other 14 hunks are unchanged.
- 
- --- a/drivers/net/pcs/pcs-mtk-lynxi.c
- +++ b/drivers/net/pcs/pcs-mtk-lynxi.c
-@@ -91,7 +90,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  };
-  
-  static struct mtk_pcs_lynxi *pcs_to_mtk_pcs_lynxi(struct phylink_pcs *pcs)
--@@ -105,22 +138,6 @@ static unsigned int mtk_pcs_lynxi_inband
-+@@ -105,25 +138,6 @@
-  	}
-  }
-  
-@@ -103,8 +102,11 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
- -	unsigned int bm, adv;
- -
- -	/* Read the BMSR and LPA */
---	regmap_read(mpcs->regmap, SGMSYS_PCS_CONTROL_1, &bm);
---	regmap_read(mpcs->regmap, SGMSYS_PCS_ADVERTISE, &adv);
-+-	if (regmap_read(mpcs->regmap, SGMSYS_PCS_CONTROL_1, &bm) ||
-+-	    regmap_read(mpcs->regmap, SGMSYS_PCS_ADVERTISE, &adv)) {
-+-		state->link = false;
-+-		return;
-+-	}
- -
- -	phylink_mii_c22_pcs_decode_state(state, neg_mode,
- -					 FIELD_GET(SGMII_BMSR, bm),
-@@ -114,7 +116,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  static int mtk_pcs_config_polarity(struct mtk_pcs_lynxi *mpcs,
-  				   phy_interface_t interface)
-  {
--@@ -160,6 +177,17 @@ static int mtk_pcs_config_polarity(struc
-+@@ -163,6 +177,17 @@
-  				  SGMII_PN_SWAP_RX | SGMII_PN_SWAP_TX, val);
-  }
-  
-@@ -132,7 +134,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  static int mtk_pcs_lynxi_config(struct phylink_pcs *pcs, unsigned int neg_mode,
-  				phy_interface_t interface,
-  				const unsigned long *advertising,
--@@ -171,8 +199,13 @@ static int mtk_pcs_lynxi_config(struct p
-+@@ -174,8 +199,13 @@
-  	int advertise, link_timer;
-  	int ret;
-  
-@@ -147,7 +149,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  	if (advertise < 0)
-  		return advertise;
-  
--@@ -206,6 +239,10 @@ static int mtk_pcs_lynxi_config(struct p
-+@@ -209,6 +239,10 @@
-  				SGMII_PHYA_PWD);
-  
-  		/* Reset SGMII PCS state */
-@@ -158,7 +160,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  		regmap_set_bits(mpcs->regmap, SGMSYS_RESERVED_0,
-  				SGMII_SW_RESET);
-  
--@@ -255,9 +292,41 @@ static int mtk_pcs_lynxi_config(struct p
-+@@ -258,9 +292,41 @@
-  	usleep_range(50, 100);
-  	regmap_write(mpcs->regmap, SGMSYS_QPHY_PWR_STATE_CTRL, 0);
-  
-@@ -200,7 +202,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  static void mtk_pcs_lynxi_restart_an(struct phylink_pcs *pcs)
-  {
-  	struct mtk_pcs_lynxi *mpcs = pcs_to_mtk_pcs_lynxi(pcs);
--@@ -273,6 +342,16 @@ static void mtk_pcs_lynxi_link_up(struct
-+@@ -276,6 +342,16 @@
-  	struct mtk_pcs_lynxi *mpcs = pcs_to_mtk_pcs_lynxi(pcs);
-  	unsigned int sgm_mode;
-  
-@@ -217,7 +219,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  	if (neg_mode != PHYLINK_PCS_NEG_INBAND_ENABLED) {
-  		/* Force the speed and duplex setting */
-  		if (speed == SPEED_10)
--@@ -291,11 +370,71 @@ static void mtk_pcs_lynxi_link_up(struct
-+@@ -294,11 +370,71 @@
-  	}
-  }
-  
-@@ -289,7 +291,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  }
-  
-  static const struct phylink_pcs_ops mtk_pcs_lynxi_ops = {
--@@ -305,11 +444,13 @@ static const struct phylink_pcs_ops mtk_
-+@@ -308,11 +444,13 @@
-  	.pcs_an_restart = mtk_pcs_lynxi_restart_an,
-  	.pcs_link_up = mtk_pcs_lynxi_link_up,
-  	.pcs_disable = mtk_pcs_lynxi_disable,
-@@ -306,7 +308,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  {
-  	struct mtk_pcs_lynxi *mpcs;
-  	u32 id, ver;
--@@ -317,29 +458,33 @@ struct phylink_pcs *mtk_pcs_lynxi_create
-+@@ -320,29 +458,33 @@
-  
-  	ret = regmap_read(regmap, SGMSYS_PCS_DEVICE_ID, &id);
-  	if (ret < 0)
-@@ -347,7 +349,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  
-  	mpcs->ana_rgc3 = ana_rgc3;
-  	mpcs->regmap = regmap;
--@@ -347,12 +492,20 @@ struct phylink_pcs *mtk_pcs_lynxi_create
-+@@ -350,12 +492,20 @@
-  	mpcs->pcs.poll = true;
-  	mpcs->interface = PHY_INTERFACE_MODE_NA;
-  	mpcs->fwnode = fwnode_handle_get(fwnode);
-@@ -368,7 +370,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
-  }
-  EXPORT_SYMBOL(mtk_pcs_lynxi_create);
-  
--@@ -369,5 +522,80 @@ void mtk_pcs_lynxi_destroy(struct phylin
-+@@ -372,5 +522,80 @@
-  }
-  EXPORT_SYMBOL(mtk_pcs_lynxi_destroy);
-  
-diff --git a/target/linux/generic/pending-6.18/793-01-net-ethernet-mtk_wed-skip-ring-reset-in-wdma_tx_ring.patch b/target/linux/generic/pending-6.18/793-01-net-ethernet-mtk_wed-skip-ring-reset-in-wdma_tx_ring.patch
-deleted file mode 100644
-index 3a55355..0000000
---- a/target/linux/generic/pending-6.18/793-01-net-ethernet-mtk_wed-skip-ring-reset-in-wdma_tx_ring.patch
-+++ /dev/null
-@@ -1,34 +0,0 @@
--From: Zhi-Jun You <hujy652@gmail.com>
--Date: Mon, 26 Oct 2026 17:57:28 +0800
--Subject: [PATCH] net: ethernet: mtk_wed: skip ring reset in wdma_tx_ring_setup for WED v3
--
--Currently WED v3 tx wdma ring, ring reset happens in a separate code
--block unconditionally.
--
--Moreover, v3 has double the size of wdma_desc and has different init
--values. mtk_wed_ring_reset doens't deal with that and would corrupt the
--wdma_desc.
--
--Fix this by skipping mtk_wed_ring_reset in mtk_wdma_tx_ring_setup for
--WED v3.
--
--Fixes: e2f64db13aa1 ("net: ethernet: mtk_wed: introduce WED support for MT7988")
--Reported-by: Sashiko <sashiko-bot@kernel.org>
--Link: https://sashiko.dev/#/patchset/20260711112128.971-1-hujy652@gmail.com?part=1
--Signed-off-by: Zhi-Jun You <hujy652@gmail.com>
-----
-----
-- drivers/net/ethernet/mediatek/mtk_wed.c | 2 +-
-- 1 file changed, 1 insertion(+), 1 deletion(-)
--
----- a/drivers/net/ethernet/mediatek/mtk_wed.c
--+++ b/drivers/net/ethernet/mediatek/mtk_wed.c
--@@ -1938,7 +1938,7 @@ mtk_wed_wdma_tx_ring_setup(struct mtk_we
-- 	wdma_w32(dev, MTK_WDMA_RING_TX(idx) + MTK_WED_RING_OFS_CPU_IDX, 0);
-- 	wdma_w32(dev, MTK_WDMA_RING_TX(idx) + MTK_WED_RING_OFS_DMA_IDX, 0);
-- 
---	if (reset)
--+	if (!mtk_wed_is_v3_or_greater(dev->hw) && reset)
-- 		mtk_wed_ring_reset(wdma, MTK_WED_WDMA_RING_SIZE, true);
-- 
-- 	if (!idx)  {
-diff --git a/target/linux/generic/pending-6.18/793-02-net-ethernet-mtk_wed-fix-reset-condition-for-rx-wdma.patch b/target/linux/generic/pending-6.18/793-02-net-ethernet-mtk_wed-fix-reset-condition-for-rx-wdma.patch
-deleted file mode 100644
-index d331b83..0000000
---- a/target/linux/generic/pending-6.18/793-02-net-ethernet-mtk_wed-fix-reset-condition-for-rx-wdma.patch
-+++ /dev/null
-@@ -1,34 +0,0 @@
--From: Zhi-Jun You <hujy652@gmail.com>
--Date: Mon, 26 Oct 2026 17:57:29 +0800
--Subject: [PATCH] net: ethernet: mtk_wed: fix reset condition for rx wdma
--
--In mtk_wdma_rx_reset, currently only resets the CPU index of the rings
--that doesn't have a descriptor. This is wrong because no descriptor
--means the ring is not configured.
--
--Also mtk_wed_start makes sure that all rx_wdma rings are set up this
--would lead to no ring getting their CPU index reset.
--
--Fix this by inverting the reset condition so allocated rings will be
--reset.
--
--Fixes: 4c5de09eb0d0 ("net: ethernet: mtk_wed: add configure wed wo support")
--Reported-by: Sashiko <sashiko-bot@kernel.org>
--Link: https://sashiko.dev/#/patchset/20260724172040.1653-1-hujy652%40gmail.com
--Signed-off-by: Zhi-Jun You <hujy652@gmail.com>
-----
-----
-- drivers/net/ethernet/mediatek/mtk_wed.c | 2 +-
-- 1 file changed, 1 insertion(+), 1 deletion(-)
--
----- a/drivers/net/ethernet/mediatek/mtk_wed.c
--+++ b/drivers/net/ethernet/mediatek/mtk_wed.c
--@@ -257,7 +257,7 @@ mtk_wdma_rx_reset(struct mtk_wed_device
-- 	wdma_w32(dev, MTK_WDMA_RESET_IDX, 0);
-- 
-- 	for (i = 0; i < ARRAY_SIZE(dev->rx_wdma); i++) {
---		if (dev->rx_wdma[i].desc)
--+		if (!dev->rx_wdma[i].desc)
-- 			continue;
-- 
-- 		wdma_w32(dev,
-diff --git a/target/linux/generic/pending-6.18/793-03-net-ethernet-mtk_wed-free-up-rings-during-detach.patch b/target/linux/generic/pending-6.18/793-03-net-ethernet-mtk_wed-free-up-rings-during-detach.patch
-deleted file mode 100644
-index 45006d1..0000000
---- a/target/linux/generic/pending-6.18/793-03-net-ethernet-mtk_wed-free-up-rings-during-detach.patch
-+++ /dev/null
-@@ -1,38 +0,0 @@
--From: Zhi-Jun You <hujy652@gmail.com>
--Date: Mon, 26 Oct 2026 17:57:30 +0800
--Subject: [PATCH] net: ethernet: mtk_wed: free up rings during detach
--
--During __mtk_wed_detach, rx_ring and tx_wdma aren't freed up.
--
--Fix this by add them to mtk_wed_free_rx_rings.
--
--This patch is pulled from mtk-openwrt-feeds to address Sashiko's review
--and edit to rely on ring->desc instead of an extra flag.
--
--Link: https://github.com/mediatek/mtk-openwrt-feeds/blob/main/25.12/files/target/linux/mediatek/patches-6.12/999-wed-04-Fix-reinsert-wifi-module-cause-memory-leak-issue.patch
--Fixes: 4c5de09eb0d0 ("net: ethernet: mtk_wed: add configure wed wo support")
--Reported-by: Sashiko <sashiko-bot@kernel.org>
--Link: https://sashiko.dev/#/message/179000700034.2160803.10594281691384015089%40kernel.org
--Signed-off-by: Zhi-Jun You <hujy652@gmail.com>
-----
-----
-- drivers/net/ethernet/mediatek/mtk_wed.c | 8 ++++++++
-- 1 file changed, 8 insertions(+)
--
----- a/drivers/net/ethernet/mediatek/mtk_wed.c
--+++ b/drivers/net/ethernet/mediatek/mtk_wed.c
--@@ -949,6 +949,14 @@ mtk_wed_free_ring(struct mtk_wed_device
-- static void
-- mtk_wed_free_rx_rings(struct mtk_wed_device *dev)
-- {
--+	int i;
--+
--+	for (i = 0; i < ARRAY_SIZE(dev->rx_ring); i++)
--+		mtk_wed_free_ring(dev, &dev->rx_ring[i]);
--+
--+	for (i = 0; i < ARRAY_SIZE(dev->tx_wdma); i++)
--+		mtk_wed_free_ring(dev, &dev->tx_wdma[i]);
--+
-- 	mtk_wed_free_rx_buffer(dev);
-- 	mtk_wed_free_ring(dev, &dev->rro.ring);
-- }
-diff --git a/target/linux/generic/pending-6.18/793-04-net-ethernet-mtk_wed-setup-WDMA_RING_TX-0-for-non-DB.patch b/target/linux/generic/pending-6.18/793-04-net-ethernet-mtk_wed-setup-WDMA_RING_TX-0-for-non-DB.patch
-deleted file mode 100644
-index b95fe14..0000000
---- a/target/linux/generic/pending-6.18/793-04-net-ethernet-mtk_wed-setup-WDMA_RING_TX-0-for-non-DB.patch
-+++ /dev/null
-@@ -1,46 +0,0 @@
--From: Zhi-Jun You <hujy652@gmail.com>
--Date: Mon, 26 Oct 2026 17:57:31 +0800
--Subject: [PATCH] net: ethernet: mtk_wed: setup WDMA_RING_TX(0) for non-DBDC MT7986
--
--WDMA_RING_TX(0) is required to set MTK_WED_WDMA_RING_TX for WED RX
--but on a non-DBDC MT7986 it is never setup because idx is 1.
--
--Setting MTK_WED_WDMA_RING_TX with WDMA_RING_TX(1) is not feasible because
--WED still tries to send through WDMA_RING_TX(0). This is verified with
--register dump.
--
--Fix this by calling mtk_wed_wdma_tx_ring_setup if wed is v2 and
--rx_ring[0] is not allocated and reset tx_wdma[0] if it's already
--allocated also add error messages and bail when mtk_wed_start fails.
--
--Fixes: 4c5de09eb0d0 ("net: ethernet: mtk_wed: add configure wed wo support")
--Signed-off-by: Zhi-Jun You <hujy652@gmail.com>
-----
-----
-- drivers/net/ethernet/mediatek/mtk_wed.c | 15 ++++++++++++++-
-- 1 file changed, 14 insertions(+), 1 deletion(-)
--
----- a/drivers/net/ethernet/mediatek/mtk_wed.c
--+++ b/drivers/net/ethernet/mediatek/mtk_wed.c
--@@ -2345,7 +2345,20 @@ mtk_wed_start(struct mtk_wed_device *dev
-- 
-- 	for (i = 0; i < ARRAY_SIZE(dev->rx_wdma); i++)
-- 		if (!dev->rx_wdma[i].desc)
---			mtk_wed_wdma_rx_ring_setup(dev, i, 16, false);
--+			if (mtk_wed_wdma_rx_ring_setup(dev, i, 16, false)) {
--+				dev_err(dev->hw->dev, "wdma rx ring %d setup failed\n", i);
--+				return;
--+			}
--+
--+	/*
--+	 * non-DBDC MT7986 allocates only rx_ring[1] and tx_wdma[1] during setup
--+	 * but tx_wdma[0] is also needed for WED to function.
--+	 */
--+	if (mtk_wed_is_v2(dev->hw) && !dev->rx_ring[0].desc)
--+		if (mtk_wed_wdma_tx_ring_setup(dev, 0, MTK_WED_WDMA_RING_SIZE, !!dev->tx_wdma[0].desc)) {
--+			dev_err(dev->hw->dev, "wdma tx ring 0 setup failed\n");
--+			return;
--+		}
-- 
-- 	if (dev->wlan.hw_rro) {
-- 		for (i = 0; i < MTK_WED_RX_PAGE_QUEUES; i++) {
-diff --git a/target/linux/generic/pending-6.18/880-leds-st1202-add-hardware-accelerated-blink-support.patch b/target/linux/generic/pending-6.18/880-leds-st1202-add-hardware-accelerated-blink-support.patch
-deleted file mode 100644
-index bad1048..0000000
---- a/target/linux/generic/pending-6.18/880-leds-st1202-add-hardware-accelerated-blink-support.patch
-+++ /dev/null
-@@ -1,146 +0,0 @@
--From 35cbd34a6a05cc53882b1b7ca6f338a93ab29fcb Mon Sep 17 00:00:00 2001
--From: Manuel Fombuena <fombuena@outlook.com>
--Date: Fri, 14 Aug 2026 10:16:54 +0100
--Subject: [PATCH] leds: st1202: Add hardware-accelerated blink support
--
--Implement blink_set() to enable hardware-accelerated blinking via the
--timer trigger. The LED1202 pattern engine is used to produce a two-step
--sequence: full brightness for delay_on, off for delay_off, repeating
--indefinitely.
--
--Requested delays are clamped to the hardware range [22ms, 5610ms] then
--rounded up to the nearest 22ms step. Clamping before rounding prevents
--integer overflow in roundup() for extreme input values; since
--ST1202_MILLIS_PATTERN_DUR_MAX is an exact multiple of
--ST1202_MILLIS_PATTERN_DUR_MIN, rounding a clamped value cannot exceed
--the maximum. A zero delay is replaced with the default of 500ms
--independently for each of delay_on and delay_off.
--
--The LED1202 pattern sequencer is global and its timing registers are
--shared across all channels, so only one blink configuration can be
--active at a time. Other active channels have their PWM slots zeroed for
--both pattern steps so they remain dark rather than outputting unintended
--values when the sequencer runs. The target channel's ILED register is
--set to full brightness and the channel is enabled, since the timer
--trigger deactivates the current trigger before calling blink_set which
--would otherwise leave the channel disabled.
--
--Signed-off-by: Manuel Fombuena <fombuena@outlook.com>
--Link: https://patch.msgid.link/GV1PR08MB84973F79E871176EB387C377C5DA2@GV1PR08MB8497.eurprd08.prod.outlook.com
--Signed-off-by: Lee Jones <lee@kernel.org>
-----
-- drivers/leds/leds-st1202.c | 89 ++++++++++++++++++++++++++++++++++++++
-- 1 file changed, 89 insertions(+)
--
----- a/drivers/leds/leds-st1202.c
--+++ b/drivers/leds/leds-st1202.c
--@@ -16,6 +16,7 @@
-- #include <linux/slab.h>
-- #include <linux/string.h>
-- 
--+#define ST1202_BLINK_DEFAULT_DELAY         500
-- #define ST1202_CHAN_DISABLE_ALL            0x00
-- #define ST1202_CHAN_ENABLE_HIGH            0x03
-- #define ST1202_CHAN_ENABLE_LOW             0x02
--@@ -276,6 +277,93 @@ static int st1202_led_pattern_set(struct
-- 	return 0;
-- }
-- 
--+static int st1202_blink_set(struct led_classdev *led_cdev,
--+			unsigned long *delay_on, unsigned long *delay_off)
--+{
--+	struct st1202_led *led = cdev_to_st1202_led(led_cdev);
--+	struct st1202_chip *chip = led->chip;
--+	unsigned long on, off;
--+	int ret;
--+
--+	if (!*delay_on)
--+		*delay_on = ST1202_BLINK_DEFAULT_DELAY;
--+	if (!*delay_off)
--+		*delay_off = ST1202_BLINK_DEFAULT_DELAY;
--+
--+	on = *delay_on;
--+	off = *delay_off;
--+
--+	on = clamp_val(on, ST1202_MILLIS_PATTERN_DUR_MIN, ST1202_MILLIS_PATTERN_DUR_MAX);
--+	off = clamp_val(off, ST1202_MILLIS_PATTERN_DUR_MIN, ST1202_MILLIS_PATTERN_DUR_MAX);
--+	on = roundup(on, ST1202_MILLIS_PATTERN_DUR_MIN);
--+	off = roundup(off, ST1202_MILLIS_PATTERN_DUR_MIN);
--+
--+	guard(mutex)(&chip->lock);
--+
--+	ret = st1202_write_reg(chip, ST1202_CONFIG_REG, ST1202_CONFIG_REG_SHFT);
--+	if (ret)
--+		return ret;
--+
--+	/* Zero out PWM for all other active channels to prevent them from blinking */
--+	for (int chan = 0; chan < ST1202_MAX_LEDS; chan++) {
--+		if (!chip->leds[chan].is_active || chan == led->led_num)
--+			continue;
--+
--+		ret = st1202_pwm_pattern_write(chip, chan, 0, LED_OFF);
--+		if (ret)
--+			return ret;
--+
--+		ret = st1202_pwm_pattern_write(chip, chan, 1, LED_OFF);
--+		if (ret)
--+			return ret;
--+	}
--+
--+	ret = st1202_pwm_pattern_write(chip, led->led_num, 0, ST1202_PATTERN_PWM_FULL);
--+	if (ret)
--+		return ret;
--+
--+	ret = st1202_pwm_pattern_write(chip, led->led_num, 1, LED_OFF);
--+	if (ret)
--+		return ret;
--+
--+	ret = st1202_duration_pattern_write(chip, 0, on);
--+	if (ret)
--+		return ret;
--+
--+	ret = st1202_duration_pattern_write(chip, 1, off);
--+	if (ret)
--+		return ret;
--+
--+	for (int pattern = 2; pattern < ST1202_MAX_PATTERNS; pattern++) {
--+		ret = st1202_write_reg(chip, ST1202_PATTERN_DUR + pattern, 0);
--+		if (ret)
--+			return ret;
--+	}
--+
--+	ret = st1202_write_reg(chip, ST1202_PATTERN_REP, U8_MAX);
--+	if (ret)
--+		return ret;
--+
--+	ret = st1202_write_reg(chip, ST1202_ILED_REG0 + led->led_num, U8_MAX);
--+	if (ret)
--+		return ret;
--+
--+	ret = __st1202_channel_set(chip, led->led_num, true);
--+	if (ret)
--+		return ret;
--+
--+	ret = st1202_write_reg(chip, ST1202_CONFIG_REG,
--+				ST1202_CONFIG_REG_PATSR | ST1202_CONFIG_REG_PATS |
--+				ST1202_CONFIG_REG_SHFT);
--+	if (ret)
--+		return ret;
--+
--+	*delay_on = on;
--+	*delay_off = off;
--+
--+	return 0;
--+}
--+
-- static int st1202_dt_init(struct st1202_chip *chip)
-- {
-- 	struct device *dev = &chip->client->dev;
--@@ -302,6 +390,7 @@ static int st1202_dt_init(struct st1202_
-- 		led->led_cdev.pattern_set = st1202_led_pattern_set;
-- 		led->led_cdev.pattern_clear = st1202_led_pattern_clear;
-- 		led->led_cdev.default_trigger = "pattern";
--+		led->led_cdev.blink_set = st1202_blink_set;
-- 		led->led_cdev.brightness_set = st1202_brightness_set;
-- 		led->led_cdev.brightness_get = st1202_brightness_get;
-- 	}
+-LINUX_VERSION-6.18 = .67
+-LINUX_KERNEL_HASH-6.18.67 = 5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c
++LINUX_VERSION-6.18 = .71
++LINUX_KERNEL_HASH-6.18.71 = d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536

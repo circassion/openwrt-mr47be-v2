@@ -1,15 +1,15 @@
-# Reproducible build — MR47BE V2 (v105)
+# Reproducible build — MR47BE V2 (v109)
 
 This directory contains the recipe and the device-specific changes needed to
 rebuild the OpenWrt image for the **Mercusys MR47BE V2** (Qualcomm IPQ5332,
 Wi-Fi 7).
 
-The v105 image was built from:
+The v109 image was built from:
 
 | Item | Value |
 |---|---|
-| OpenWrt base commit | `83384b861ffbafe757c803e654e89b8e0ab2dbd0` |
-| Kernel | 6.18.66 |
+| OpenWrt base commit | `8966964a68f59da94792d61421d2b991891e659d` |
+| Kernel | 6.18.71 |
 | Target / board | `qualcommbe/ipq53xx` / `mercusys,mr47be-v2` |
 | Version stamp | `OpenWrt mr47be-v2` (`VERSION_CODE=mr47be-v2`, no invented version number) |
 | LuCI feed | `5599f42b0eb861cd0414391fb412b0947b1e4e13` |
@@ -172,7 +172,7 @@ cd openwrt-mr47be-v2
 ./build/build.sh
 ```
 
-By default the OpenWrt tree is created in `./openwrt-mr47be-v105` and the
+By default the OpenWrt tree is created in `./openwrt-mr47be-v109` and the
 images end up there, under `bin/targets/qualcommbe/ipq53xx/`.
 
 Useful overrides:
