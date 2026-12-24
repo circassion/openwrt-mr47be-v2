@@ -40,15 +40,24 @@ MR47BE port setup, Wi-Fi 2.4/5/6 GHz and SSH.
 - **Extra LuCI apps:** `luci-app-mr47be-boot` (stock ⇄ OpenWrt boot
   selector), `luci-app-sqm`, `luci-app-upnp` + `miniupnpd-nftables`,
   `luci-app-wol`, `luci-app-vantage` and `luci-theme-vantage`.
-- **LuCI txpower display fix.** On the 6 GHz VIF, `rpcd-mod-iwinfo` can
-  return a bogus `255 dBm (2147483647 mW)` entry, which LuCI shows in the
-  *Maximum transmit power* dropdown. The image ships
-  `files/etc/uci-defaults/99-luci-txpower-filter`, which filters that one
-  invalid entry out of the list. This is display-only: the real Tx-Power is
-  24 dBm (6 GHz), 23 dBm (5 GHz) and 26 dBm (2.4 GHz). No RF, regulatory or
-  channel setting is changed.
+- **LuCI txpower display fix.** `libiwinfo` is patched to bound the reported
+  TX power list per band (2.4 GHz up to 30 dBm, 5 GHz up to 36 dBm, 6 GHz up
+  to 30 dBm), and `iwinfo.uc` clamps the `25500 mBm` sentinel to `3000 mBm`.
+  The *Maximum transmit power* dropdown in LuCI shows real dBm values with no
+  `255 dBm (2147483647 mW)` entry. Display-only: no RF, regulatory or channel
+  setting is changed.
 
-## Changes in this revision (v102 → v105)
+## Changes in this revision (v108 → v109)
+
+| Area | Change |
+|---|---|
+| Kernel | `target/linux/generic/kernel-6.18` moves from **6.18.67** to **6.18.71** (matching kernel.org SHA-256); base commit is `8966964a68f59da94792d61421d2b991891e659d`. |
+| Generic patches | `786-01` (`phy_detach_internal`) rebased for 6.18.71; `856-02` and `856-03` (xHCI) removed because their changes are already upstream in 6.18.71. |
+| LuCI Vantage | `luci-app-vantage` and `luci-theme-vantage` updated from **1.0.20** to **1.4.1**. |
+| Files overlay | Obsolete `31-mr47be-theme` and `99-luci-txpower-filter` uci-defaults removed; the theme default and TX power list are handled in-tree. |
+| Wi-Fi defaults | Unchanged from v108: MLO (`MercuWRT`, `12345678`, 5 GHz 160 MHz + 6 GHz 320 MHz) ships enabled so a wireless-only client can reach the device on first boot; per-band APs (2.4/5/6 GHz) stay disabled and the 2.4 GHz radio stays off until configured by the user. |
+
+## Changes in this revision (v102 → v105, historical)
 
 | Area | Change |
 |---|---|
@@ -241,9 +250,11 @@ repository; the build here produces the OpenWrt images listed above.
   - `0002-target-qualcommbe.patch` — DTS, drivers, target files, kernel patches
   - `0003-target-generic.patch` — generic kernel backports
 
-Wi-Fi is disabled by default: `MercuWRT_2G`, `MercuWRT_5G` and `MercuWRT_6G`
-exist without a key and with the interfaces switched off. Enable a band and set
-your own key after the first boot.
+Wi-Fi defaults: the MLD `MercuWRT` (5 GHz 160 MHz + 6 GHz 320 MHz, key
+`12345678`) ships enabled so a client without an Ethernet cable can reach the
+device on first boot. The per-band APs (`MercuWRT_2G`, `MercuWRT_5G`,
+`MercuWRT_6G`) and the 2.4 GHz radio stay disabled with no key; enable them and
+set your own key in LuCI → Network → Wireless when needed.
 
 ## Difference from the published v26 image
 
