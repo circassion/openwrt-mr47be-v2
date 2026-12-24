@@ -1,7 +1,7 @@
 <img width="1432" height="431" alt="resim" src="https://github.com/user-attachments/assets/68bf91fa-3c1c-4ed6-a913-b23c5b513231" />
 
 
-# MERCUSYS MR47BE V2 BE9300 Tri-Band Wi-Fi 7 Router. OpenWrt (Snapshots) 6.18.66
+# MERCUSYS MR47BE V2 BE9300 Tri-Band Wi-Fi 7 Router. OpenWrt (Snapshots) 6.18.**
 
 
 **OpenWrt master port for the Mercusys MR47BE V2 (Qualcomm IPQ5332 · Wi-Fi 7)**
@@ -14,18 +14,19 @@
 
 ---
         MERCUSYS MR47BE V2 (2.4 GHz - 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
-v103
+
 <img width="1077" height="967" alt="resim" src="https://github.com/user-attachments/assets/71241c75-d8fc-406f-8b68-e4d7c1969480" />
 
         
-v100 and v101
+
 <img width="1902" height="861" alt="resim" src="https://github.com/user-attachments/assets/c1f8f0a2-b4aa-4d5d-9541-32a22f21b0e1" />
 
-| Band | SSID | Channel | Channel width | State | State |
-|---|---|---|---|---|---|
-| 2.4 GHz | `MercuWRT_2G` | 5 | 40 MHz | (v100/101) on, 12345678 | (v102) disabled, no key | 
-| 5 GHz | `MercuWRT_5G` | 48 | 80 MHz | (v100/101) on, 12345678 | (v102) disabled, no key | 
-| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz | (v100/101) on, 12345678 | (v102) disabled, no key |
+| Band | SSID | Channel | Channel width | State |
+|---|---|---|---|---|
+| 2.4 GHz | `MercuWRT_2G` | 5 | 40 MHz |  disabled, no key | 
+| 5 GHz | `MercuWRT_5G` | 48 | 80 MHz |  ( disabled, no key | 
+| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz |  disabled, no key |
+| 5/6 GHz | `MercuWRT` | 48*49 | 160-320 MHz |  on, key :12345678 |
 
 The radios are defined but **disabled**, exactly like stock OpenWrt. Open
 **Network → Wireless**, enable the band, choose WPA3-SAE and set your own key.
@@ -108,7 +109,7 @@ Do not touch:(gpio)
 
 **Chipset Configuration:**
 - **CPU:** Qualcomm IPQ5332 (2x 2.5G MAC only)
-- **Switch:** QCA8386 (4-port 2.5G switch with 2 HSGMII interfaces) (Kernel 6.18.55/60/62/64/65/66/67)
+- **Switch:** QCA8386 (4-port 2.5G switch with 2 HSGMII interfaces) (Kernel 6.18.55/60/62/64/65/66/67/71)
 - **PHY:** QCA8084 (2.5G multi-gig PHY)
 
 
