@@ -1,7 +1,7 @@
 <img width="1432" height="431" alt="resim" src="https://github.com/user-attachments/assets/68bf91fa-3c1c-4ed6-a913-b23c5b513231" />
 
 
-# MERCUSYS MR47BE V2 BE9300 Tri-Band Wi-Fi 7 Router. OpenWrt (Snapshots) 6.18.**
+# MERCUSYS MR47BE V2 BE9300 Tri-Band Wi-Fi 7 Router. OpenWrt (Snapshots) 7.3.11
 
 
 **OpenWrt master port for the Mercusys MR47BE V2 (Qualcomm IPQ5332 · Wi-Fi 7)**
@@ -103,7 +103,7 @@ Do not touch:(gpio)
 
 **Chipset Configuration:**
 - **CPU:** Qualcomm IPQ5332 (2x 2.5G MAC only)
-- **Switch:** QCA8386 (4-port 2.5G switch with 2 HSGMII interfaces) (Kernel 6.18.55/60/62/64/65/66/67/71)
+- **Switch:** QCA8386 (4-port 2.5G switch with 2 HSGMII interfaces) (Kernel 6.18.55/60/62/64/65/66/67/71-Kernel 7.3.11)
 - **PHY:** QCA8084 (2.5G multi-gig PHY)
 
 
