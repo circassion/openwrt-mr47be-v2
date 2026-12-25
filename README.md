@@ -55,7 +55,7 @@ The image ships **no preset Wi-Fi password** and no fixed key in the source.
 
 ---
 
-MERCUSYS MR47BE V2 (5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
+MERCUSYS MR47BE V2 (2.4GHz- 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
 
 | | |
 |--------------------|----------------------------------------------------|
@@ -66,6 +66,7 @@ MERCUSYS MR47BE V2 (5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
 | **USB**            | Disabled (no physical port)                        |
 
 ---
+<img width="1082" height="962" alt="resim" src="https://github.com/user-attachments/assets/ba16b2ac-288c-4c43-b141-7b2fc0596a32" />
 
 ### Other docs
 — full hardware audit (photo + boot-log + GPL)
