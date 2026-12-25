@@ -66,7 +66,8 @@ MERCUSYS MR47BE V2 (2.4GHz- 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
 | **USB**            | Disabled (no physical port)                        |
 
 ---
-<img width="992" height="917" alt="resim" src="https://github.com/user-attachments/assets/434d824a-6797-490d-8eb9-897d83bc0f66" />
+<img width="972" height="916" alt="resim" src="https://github.com/user-attachments/assets/2b715329-e469-4323-9fa7-dc1b24dbf897" />
+
 
 
 ### Other docs
