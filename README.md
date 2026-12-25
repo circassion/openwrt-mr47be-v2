@@ -106,7 +106,8 @@ Do not touch:(gpio)
 
 **Chipset Configuration:**
 - **CPU:** Qualcomm IPQ5332 (2x 2.5G MAC only)
-- **Switch:** QCA8386 (4-port 2.5G switch with 2 HSGMII interfaces) (Kernel 6.18.55/60/62/64/65/66/67/71-Kernel 7.3.11)
+- **Switch:** QCA8386 (4-port 2.5G switch with 2 HSGMII interfaces)
+     (Kernel 6.18.39/55/60/62/64/65/66/67/71-Kernel 7.3.11)
 - **PHY:** QCA8084 (2.5G multi-gig PHY)
 
 
@@ -241,47 +242,6 @@ distributed; see [build/README.md](build/README.md) for details.
 
 ---
 
-## 🔁 Changes in v105
-
-| Area | v102 – v104 | v105 |
-|---|---|---|
-| Switching WAN protocol in LuCI (DHCP ↔ PPPoE) | WAN stayed silent until the next reboot | **applies within seconds, no reboot** |
-| WAN MAC | netifd re-applied it on every interface "up"; the QCA8084 WAN port could stop forwarding | written once at boot into `/etc/mr47be-wan.mac`, applied before netifd starts |
-| `board.d/01_leds` | entries for pins that are not LED outputs on this board | removed; power LEDs + LAN link LED only |
-| `sysupgrade` | — | `/etc/mr47be-wan.mac` is preserved, so the MAC survives upgrades |
-
-The MAC value itself does not change; only the moment it is written does.
-Protocol changes, cable re-plugs and `network reload` no longer leave the WAN
-port in a state where it links at 2.5 Gb/s but forwards nothing.
-
-The transition image is accepted by the stock web UI on **1.1.11** and on the
-newer **1.2.x** builds — no downgrade step. What Mercusys blocks is a
-**stock-to-stock** downgrade (a unit on 1.2.x cannot install 1.1.11 from the
-stock web UI); the transition image is not affected. Stock stays in its own UBI
-slot, so `fw_setenv tp_boot_idx 0` boots it again. The upgrade and recovery procedures
-are in [INSTALL_EN.md](INSTALL_EN.md) / [KURULUM_TR.md](KURULUM_TR.md).
-
----
-
-## 🔁 Changes in v102
-
-| Area | v101 | v102 |
-|---|---|---|
-| Default LAN | `192.168.5.1/24` | **`192.168.1.1/24`** (OpenWrt default) |
-| Wi-Fi on first boot | on, WPA3, shared key `12345678` | **off, no key**; enable the band and set your own key |
-| LuCI default theme | Vantage | **bootstrap** (Vantage stays installed and selectable) |
-
-The default LAN address is now the OpenWrt standard. The `95-mr47be-lan-ip`
-uci-defaults script that forced `192.168.5.1` was removed, and
-`board.d/02_network` uses `ucidef_set_interface_lan "lan"`, so
-`config_generate` supplies `192.168.1.1`.
-
-A fixed, publicly known Wi-Fi key must not ship in a downloadable image, so the
-radios are now defined but disabled. Enabling a radio without setting a key
-would create an open network; LuCI asks for the key when you enable it.
-
----
-
 ## 📚 Documentation
 
 | File | Content |
@@ -344,18 +304,6 @@ https://forum.openwrt.org/t/openwrt-on-the-mercusys-mr47be-v2-ipq5332-be9300-com
 📄 LICENSE
 See [LICENSING.md](LICENSING.md) for the exact per-component terms.
 
-## ⚠️ Disclaimer
-
-Experimental community port. Flashing custom firmware can permanently damage the device. 
-Always keep a backup of the original firmware, NAND partitions, and especially the ART calibration data. 
-**Use UART recovery whenever possible.**
-
-🤝 CONTRIBUTING
-Please open an Issue or submit a Pull Request for bug reports, test results, and contributions.
-
-✍️ NOTE 
-This port is still in development. Wi-Fi and all Ethernet ports are not yet fully functional. 
-Your feedback is highly valuable.
 
 
 
