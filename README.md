@@ -18,8 +18,8 @@
 | Band | SSID | Channel | Channel width | State |
 |---|---|---|---|---|
 | 2.4 GHz | `MercuWRT_2G` | 5 | 40 MHz |  disabled, no key | 
-| 5 GHz | `MercuWRT_5G` | 48 | 80 MHz |  ( disabled, no key | 
-| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz |  disabled, no key |
+| 5 GHz | `MercuWRT_5G` | 48 | 160 MHz |  ( disabled, no key | 
+| 6 GHz | `MercuWRT_6G` | 49 | 320 MHz |  disabled, no key |
 | 5/6 GHz | `MercuWRT` | 48*49 | 160-320 MHz |  on, key :12345678 |
 
 The radios are defined but **disabled**, exactly like stock OpenWrt. Open
