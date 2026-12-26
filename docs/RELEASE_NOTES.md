@@ -62,63 +62,43 @@ in a single image.
 
 ## 3. How Ethernet actually works on this board (important)
 
-The MR47BE Ethernet path is a **three-layer chain**, and every layer must be in
-the right state or the ports stay silent. This is the single most common source
-of "the image boots but there is no Internet" reports for this device.
+The MR47BE Ethernet is a **QCA8386 switch core (id 0x17) + four QCA8084 2.5G
+PHYs** behind a 2.5G SerDes CPU port. The switch must be in *switch mode* (not
+bypass) or the ports stay silent — the most common source of "the image boots
+but there is no Internet" reports.
 
-### Layer 1 — Kernel: bring the QCA8084 up in *switch mode*
+### Current path — qca8386 DSA (v110 / kernel 7.3.11, current 6.18 DTS)
 
-The QCA8084 ("Manhattan") package can operate in two personalities: as a plain
-PHY (bypass) or as a **switch** with its own core memory and SerDes. The
-kernel driver performs the switch-mode bring-up:
+The current device tree describes the switch as a DSA device and the **qca8386
+DSA driver** does the bring-up in-kernel (no userland flip needed):
 
-* hand over the switch core memories (`MEM_CTRL` / `MEM_ACC` configuration),
-* de-assert and enable the package/GCC/EPHY clocks (`SRDS0_SYS_CBCR`,
-  `EPHY*_SYS_CBCR`, `GEPHY*_TX_CBCR`),
-* configure PCS0/UNIPHY0 as the SGMII **PHY side** of the CPU port,
-* initialise the EPHYs that are *not* backed by a network device
-  (`config_init_siblings`), so that every front-panel jack actually decodes
-  symbols,
-* program the 2.5G SGMII+ framing and rate for the CPU port
-  (`PCS_MISC2_MODE_SGMII_PLUS`).
+* `switch@10` (`qcom,qca8386`, id 0x17) on `90000.mdio`, PHYs at MDIO 1–4
+  (`ethernet-phy-id004d.d180`).
+* CPU port `port@0` is a **2500base-x fixed-link** (2500/full/pause) to PPE
+  port1 (`eth0`, `pcs0_ch0`). PPE port2 (`eth1`) is also 2500base-x and
+  available; the current DSA setup uses port1 only (stock attaches both).
+* User ports are DSA netdevs: **`wan`** (port@1, PHY1), **`lan3`** (port@2,
+  PHY2), **`lan2`** (port@3, PHY3), **`lan1`** (port@4, PHY4). `wan` is
+  `wan@eth0`; `lan1–3` are bridged into `br-lan`.
+* The driver puts the switch in switch mode (`WORK_MODE` `0x90f030` = `0x10`),
+  programs the CPU port and initialises the sibling EPHYs so every front-panel
+  jack decodes symbols. Per-port CPU RX VLANs (VID 4081–4084) feed PPE RSS
+  (`rx_vlan_rss` module param; set 0 for software 802.1Q VLANs).
 
-### Layer 2 — Userland: flip the die to factory switch mode
+WAN is **not** wired directly to a PHY any more — it is switch port@1.
 
-`/etc/init.d/mr47be-die-switch` (package `mr47be-die-switch`) uses the `mdio`
-utility to rewrite the switch `WORK_MODE` register from **0x20 (bypass)** to
-**0x10 (factory switch mode)**, then brings the LAN/WAN interfaces up and keeps
-a watchdog that repairs dead jacks and re-asserts the mode if it drifts.
+### Switch mode vs bypass (debugging background)
 
-This step requires `mdio` with the QCA8084 switch object:
-
-```
-mdio 90000.mdio-1 qca 0xc90f030      # -> 0x00000010  (switch mode)
-```
-
-`mdio-tools` is patched for this (`mdio BUS qca ADDRESS [VALUE [MASK]]`);
-without that patch the flip cannot be performed at all and the board stays in
-bypass mode.
-
-### Layer 3 — The SerDes ↔ copper bridge
-
-Only in switch mode does the SerDes/PCS pair form a working bridge between the
-IPQ5332 MACs and the copper PHYs. In bypass mode frames leave the MAC but are
-never delivered, which shows up as:
+The QCA8084 ("Manhattan") package can run as a plain PHY (bypass, `WORK_MODE`
+`0x20`) or as a switch (`0x10`). Only in switch mode does the SerDes/PCS pair
+bridge the IPQ5332 MACs to the copper PHYs. In bypass mode frames leave the MAC
+but are never delivered:
 
 * `ip -s link show wan` → **RX packets = 0** while TX keeps counting,
 * `udhcpc: broadcasting discover` with **no OFFER**,
-* `ifstatus wan` → `up:false, pending:true` (netifd is waiting for a lease
-  that can never arrive).
+* `ifstatus wan` → `up:false, pending:true`.
 
-### The DSA driver is not required
-
-This port **does not use the DSA switch driver**. Layers 1 + 2 above are
-sufficient, and the reference image has **no DSA ports at all** — the visible
-interfaces are plain `lan` and `wan`, not `lan1`/`lan2`/`lan3` DSA devices.
-
-The experimental DSA path is intentionally **not enabled**: it relocates WAN
-from `gmac1` to a DSA port that never opens, which kills WAN and DHCP
-altogether. The `mr47be-die.dsa` runtime flag is therefore never installed.
+Verify the mode with the patched `mdio` tool (`mdio BUS qca ADDRESS [VALUE [MASK]]`):
 
 ---
 
