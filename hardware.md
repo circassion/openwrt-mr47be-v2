@@ -4,6 +4,11 @@
 > initramfs image (the LuCI banner shows "System running in recovery (initramfs) mode").**
 > Do not flash anything from this repository to a device you care about.
 
+> > **Update (v110):** the port is no longer initramfs-only. NAND install via the
+> stock-WebUI transition image and `sysupgrade` are verified on hardware
+> (kernel 6.18.x and 7.3.11); WAN/LAN now use qca8386 DSA. The bring-up notes
+> below are kept as the original hardware audit / history.
+
 Device: Mercusys MR47BE V2 ("BE9300 Tri-Band Wi-Fi 7 Router", product_ver 2.0.0).
 Target: OpenWrt `qualcommbe/ipq53xx`, Linux 6.18.x (tests run on 6.18.39/44/52/53/54/55/56 build output).
 
