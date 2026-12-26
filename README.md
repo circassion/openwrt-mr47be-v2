@@ -73,14 +73,26 @@ MERCUSYS MR47BE V2 (2.4GHz- 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
 ### Other docs
 — full hardware audit (photo + boot-log + GPL)
 
-Do not touch:(gpio)
-8–13: NAND. Writing here will cause the system to crash.
-18/19: UART.
-25–28: MDIO.
-29, 35: Button.
-30, 39, 43, 45: PHY reset lines.
-16: Used as an MDIO reset in the DTS.
-38, 44, 46–51: PCIe/BT
+D**GPIO — do not repurpose** (matches `docs/MR47BE-V2_GPIO.md` and the current
+`ipq5332-mr47be-v2.dts`):
+
+Driven by the DTS:
+- 8–13: SPI-NAND (data 8–11, CS 12, CLK 13). Writing here crashes the system.
+- 18/19: UART0 console (115200 8N1).
+- 27/28: MDIO1 (MDC1 / data) — the active MDIO bus (`90000.mdio`).
+- 30: reset button (gpio-keys, active-low). **Not** a PHY reset.
+- 24/31/32/33/34/39: LEDs — LAN3 24, WAN 31, LAN1 32, power-green 33,
+  power-orange/red 34, LAN2 39. **39 is a LAN LED, not a PHY reset.**
+- 46/47/48: PCIe1 (CLKREQ# / PERST# / WAKE#) for the 5/6 GHz module.
+
+Reserved / not claimed by the current DTS — leave unconfigured, verify against
+the stock DTS before use:
+- 16: QCA8084 package reset on earlier revisions (~100 ms assert/deassert);
+  the current DTS has no `reset-gpios`, so do not assume it is still the MDIO reset.
+- 25/26: MDIO0 — present in the SoC but not selected by this board's DTS.
+- 29, 35, 38, 43, 44, 45, 49–51: not claimed by the current DTS. The old
+  "button / PHY reset / PCIe-BT" labels for these pins were from an earlier
+  revision and do not match the current DTS (the only button is GPIO30).
 
 ---
 
