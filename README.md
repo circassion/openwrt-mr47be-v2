@@ -22,9 +22,12 @@
 | 6 GHz | `MercuWRT_6G` | 49 | 320 MHz |  disabled, no key |
 | 5/6 GHz | `MercuWRT` | 48*49 | 160-320 MHz |  on, key :12345678 |
 
-The radios are defined but **disabled**, exactly like stock OpenWrt. Open
-**Network → Wireless**, enable the band, choose WPA3-SAE and set your own key.
-The image ships **no preset Wi-Fi password** and no fixed key in the source.
+The per-band radios (2.4/5/6 GHz) are defined but **disabled** with **no key**,
+exactly like stock OpenWrt — enable the band, choose WPA3-SAE and set your own
+key. The **MLO network `MercuWRT` (5+6 GHz) ships enabled with the default key
+`12345678`** on purpose: a user who flashes over Wi-Fi with no Ethernet cable
+must still be able to re-associate and reach the router after the reboot.
+**Change that key after your first login.**
 
 
 🎯  Current Status 
