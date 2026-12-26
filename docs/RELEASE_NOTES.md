@@ -48,8 +48,8 @@ in a single image.
 
 | ✔ | Function | Notes |
 |---|---|---|
-| ✅ | WAN (DHCP client, Internet) | 2.5 GbE via QCA8084 SerDes → PCS0 → UNIPHY1 |
-| ✅ | LAN 1/2/3 | 2.5 GbE copper, switch mode |
+| ✅ |  WAN (DHCP client, Internet) | 2.5 GbE, DSA port wan@eth0 (switch port 1, QCA8084 PHY1) | 
+| ✅ | LAN 1/2/3 | 2.5 GbE copper, DSA lan1/lan2/lan3 (switch ports 4/3/2) |
 | ✅ | LuCI web UI | `http://192.168.1.1` (LAN) |
 | ✅ | SSH | dropbear, key/password |
 | ✅ | Wi-Fi 6 GHz | QCN6274, up to 2401.9 Mbit/s measured |
