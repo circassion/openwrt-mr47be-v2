@@ -100,8 +100,19 @@ but are never delivered:
 
 Verify the mode with the patched `mdio` tool (`mdio BUS qca ADDRESS [VALUE [MASK]]`):
 
----
+mdio 90000.mdio-1 qca 0xc90f030      # expect 0x00000010 (switch mode)
 
+### Historical — v100–v105 userland path (superseded)
+
+Earlier OpenWrt-column images (v100–v105) did **not** use DSA. A userland
+service `/etc/init.d/mr47be-die-switch` flipped `WORK_MODE` from `0x20` to
+`0x10` via the patched `mdio` tool and kept a watchdog; the visible interfaces
+were plain `lan` and `wan` (no `lan1/lan2/lan3`). DSA was intentionally off
+because an early DSA attempt relocated WAN to a port that never opened and
+killed WAN/DHCP. That early problem is resolved in the current qca8386 DSA
+path — v110 is verified with `wan@eth0` (DHCP) and `lan1–3` up. The
+`mr47be-die.dsa` runtime flag and the userland flip belong to that older path.
+---
 ## 4. Fixes in this release
 
 | # | Symptom | Measured evidence | Fix |
