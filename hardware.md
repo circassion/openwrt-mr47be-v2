@@ -26,8 +26,13 @@ Target: OpenWrt `qualcommbe/ipq53xx`, Linux 6.18.x (tests run on 6.18.39/44/52/5
 
 ### Ethernet
 * The kernel reports a QCA8386-family (MHT) switch (`qca8386 ... detected QCA8386 (id 0x17)`), four QCA808x PHYs on MDIO 1-4.
-* Stock firmware attaches **both** PPE MACs to the switch (`dp1: Switch attached to macid 2`, `dp2: ... macid 1`)
-  and uses `switch_cpu_bmp=0x21, lan_bmp=0x1c, wan_bmp=0x2`. Our DTS currently wires WAN directly to a PHY. Under investigation.
+* * Stock firmware attaches **both** PPE MACs to the switch (`dp1: Switch attached to macid 2`, `dp2: ... macid 1`)
+  and uses `switch_cpu_bmp=0x21, lan_bmp=0x1c, wan_bmp=0x2`.
+* The current DTS uses the **qca8386 DSA** driver: `switch@10` (id 0x17), CPU
+  port@0 is a 2500base-x fixed-link to PPE port1 (`eth0`). WAN is switch port@1
+  (`wan@eth0`, PHY1); LAN1/2/3 are ports@4/@3/@2 (PHY4/3/2). **WAN is no longer
+  wired directly to a PHY.** The current DSA setup uses PPE port1 only; port2
+  (`eth1`) is available (stock uses both).
 
 ## Hardware (verified from photos and UART logs)
 
