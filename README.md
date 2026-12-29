@@ -61,7 +61,7 @@ MERCUSYS MR47BE V2 (2.4GHz- 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
 
 | | |
 |--------------------|----------------------------------------------------|
-| **Kernel**         | 6.18.39/44/52/54/55/60/62/66(OpenWrt qualcommbe )  |
+| **Kernel**         | 7.3.11  (OpenWrt qualcommbe )  |
 | **Target / Board** | `qualcommbe/ipq53xx` / `mercusys_mr47be-v2`        |
 | **Boot**           | Unsigned FIT, `config@mi01.6` → U-Boot RAM-boot OK |
 | **LED / Button**   | gpio-leds + gpio-keys (reset)                      |
